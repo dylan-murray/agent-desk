@@ -162,7 +162,6 @@
 }
 
 /* The list: one row per automation or workflow, opening in place to its steps and recent runs. */
-#workflows-page{background-image:radial-gradient(640px 180px at 0 0,#b7a4e81c,transparent 70%);background-repeat:no-repeat}
 .auto-search{display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border:1px solid var(--border);border-bottom-color:#ffffff14;border-radius:12px 12px 0 0;background:#141416;cursor:text}
 .auto-search[hidden]{display:none}
 .auto-search:focus-within{background:#16181d;border-color:#3a5f8f;border-bottom-color:#3a5f8f80}
