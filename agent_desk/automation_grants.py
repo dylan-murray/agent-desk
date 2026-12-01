@@ -70,15 +70,25 @@ def cortex_settings(run_id, allow, home=None, root=None):
     return path
 
 
-def grants(harness, run_id, output, helper):
+def grants(harness, run_id, output, helper, cwd=None, read_only=False):
     output = Path(output)
+    project = Path(cwd).resolve() if cwd else None
+    # A read-only run may write only its own run folder. Skipped when that folder sits inside the project.
+    locked = bool(read_only and project and not Path(output).resolve().is_relative_to(project))
     reports = report_commands(helper, run_id, output)
     files = str(output) + '/**'
     if harness == 'claude':
         allowed = ['WebSearch', 'WebFetch', *('Bash(' + command + ')' for command in reports)]
+        permissions = {'allow': allowed}
+        if locked:
+            permissions = {'allow': [*allowed, 'Edit(/' + str(Path(output).resolve()) + '/**)'], 'deny': ['Edit(/' + str(project) + '/**)']}
         return (['--permission-mode', 'auto', '--session-id', str(uuid.uuid5(uuid.NAMESPACE_URL, 'agent-desk-run:' + run_id)),
-                 '--settings', json.dumps({'autoMemoryEnabled': False, 'permissions': {'allow': allowed}})], {})
+                 '--settings', json.dumps({'autoMemoryEnabled': False, 'permissions': permissions})], {})
     if harness == 'codex':
+        if locked:
+            # The run folder is its whole writable workspace; /tmp stays out so a project there is not writable.
+            return ['--sandbox', 'workspace-write', '--cd', str(output), '-c', 'sandbox_workspace_write.exclude_slash_tmp=true',
+                    '-c', 'sandbox_workspace_write.exclude_tmpdir_env_var=true'], {}
         return ['--sandbox', 'workspace-write', '--add-dir', str(output)], {}
     if harness == 'grok':
         rules = ['Edit(' + files + ')', *('Bash(' + command + ')' for command in reports)]

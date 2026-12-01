@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,24 @@ class SpecialAgentTests(unittest.TestCase):
         self.store.reconcile(set())
         self.assertEqual(self.store.snapshot()['runs'][0]['state'], 'interrupted')
         self.assertTrue(self.store.start_run(self.role['id']))
+
+    def test_a_run_records_when_it_finished_once(self):
+        run = self.store.start_run(self.role['id'])
+        self.store.update_run(run['id'], 'running', terminal_id='terminal-fixture')
+        self.assertIsNone(self.store.snapshot()['runs'][0]['finished'])
+        self.store.update_run(run['id'], 'review', detail='Done')
+        finished = self.store.snapshot()['runs'][0]['finished']
+        self.assertGreaterEqual(finished, run['created'])
+        self.store.update_run(run['id'], 'blocked', detail='Later')
+        self.assertEqual(self.store.snapshot()['runs'][0]['finished'], finished)
+
+    def test_an_older_store_gains_the_finished_column_and_keeps_its_runs(self):
+        old = Path(self.temp.name) / 'old.sqlite3'
+        with sqlite3.connect(old) as db:
+            db.execute('CREATE TABLE runs (id TEXT PRIMARY KEY, role_id TEXT NOT NULL, terminal_id TEXT, state TEXT NOT NULL, detail TEXT NOT NULL, created REAL NOT NULL)')
+            db.execute("INSERT INTO runs VALUES ('r1','role','t','review','Old report',1.0)")
+        runs = SpecialAgents(old).snapshot()['runs']
+        self.assertEqual([(r['id'], r['state'], r['finished']) for r in runs], [('r1', 'review', None)])
 
     def test_unsubmitted_draft_is_recovered_only_after_exit_and_never_as_success(self):
         run=self.store.start_run(self.role['id'])
@@ -237,6 +256,55 @@ class SpecialAgentTests(unittest.TestCase):
         self.assertEqual(saved['detail'],'Fast final report')
         self.assertEqual(saved['terminal_id'],'terminal-fast')
 
+
+    def test_saving_an_automation_deleted_elsewhere_is_refused_rather_than_recreated(self):
+        role = self.store.save_role(dict(self.role, id='', name='Short lived'))
+        self.store.delete_role(role['id'])
+        with self.assertRaisesRegex(ValueError, 'was deleted'):
+            self.store.save_role(dict(role, scope='Edited in another window'))
+        self.assertNotIn(role['id'], [r['id'] for r in self.store.snapshot()['roles']])
+        self.assertTrue(self.store.save_role(dict(role, id='', name='Saved as new'))['id'])
+
+    def test_read_only_is_enforced_for_claude_and_codex_and_stated_to_every_harness(self):
+        project = Path(self.temp.name) / 'project'
+        project.mkdir()
+        run = self.store.start_run(self.role['id'])
+        output = Path(run['context']['output_dir']).resolve()
+        for kind in ('watcher', 'fixer'):
+            for choice in ('claude', 'codex', 'grok'):
+                with self.subTest(kind=kind, choice=choice):
+                    role = self.store.save_role(dict(self.role, id='', kind=kind, choice=choice, command=choice, mode='direct', cwd=str(project)))
+                    argv = launch_payload(role, dict(run, context=dict(run['context'], role=role)), 'http://127.0.0.1:4310', Path('/tmp'))['argv']
+                    prompt = argv[-1]
+                    if kind == 'fixer':
+                        self.assertIn('You may prepare local changes in the project at ' + str(project), prompt)
+                        self.assertNotIn('read-only', prompt)
+                    else:
+                        self.assertIn('This automation is read-only. Do not create, edit or delete files in the project at ' + str(project), prompt)
+                    if choice == 'claude':
+                        permissions = json.loads(argv[argv.index('--settings') + 1])['permissions']
+                        if kind == 'fixer':
+                            self.assertNotIn('deny', permissions)
+                        else:
+                            self.assertEqual(permissions['deny'], ['Edit(/' + str(project.resolve()) + '/**)'])
+                            self.assertIn('Edit(/' + str(output) + '/**)', permissions['allow'])
+                    if choice == 'codex':
+                        if kind == 'fixer':
+                            self.assertEqual(argv[argv.index('--sandbox'):argv.index('--sandbox') + 4], ['--sandbox', 'workspace-write', '--add-dir', run['context']['output_dir']])
+                        else:
+                            self.assertEqual(argv[argv.index('--cd') + 1], str(output))
+                            self.assertIn('sandbox_workspace_write.exclude_slash_tmp=true', argv)
+                            self.assertNotIn('--add-dir', argv)
+                    if choice == 'grok':
+                        self.assertNotIn('deny', ' '.join(argv[:-1]))
+
+    def test_read_only_is_not_locked_when_the_run_folder_is_inside_the_project(self):
+        run = self.store.start_run(self.role['id'])
+        output = Path(run['context']['output_dir'])
+        role = self.store.save_role(dict(self.role, id='', kind='watcher', choice='codex', command='codex', mode='direct', cwd=str(output.parent)))
+        argv = launch_payload(role, dict(run, context=dict(run['context'], role=role)), 'http://127.0.0.1:4310', Path('/tmp'))['argv']
+        self.assertIn('--add-dir', argv)
+        self.assertIn('This automation is read-only', argv[-1])
 
     def test_every_harness_may_write_its_run_folder_and_report_but_nothing_broader(self):
         cursor_home = Path(self.temp.name) / 'cursor-home'

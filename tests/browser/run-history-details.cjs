@@ -16,12 +16,13 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
   const data={'/api/agents':{agents:[]},'/api/feedback':{notes:[],deleted:[]},'/api/special-agents':{roles:[],runs:[],inbox:[]},'/api/workflows':{configs,workflows,flows,executions},'/api/terminal-auth':{token:'fixture',cwd:'/tmp'},'/api/skill-uis':{uis:[]},'/api/tool-launchers':{launchers:[]},'/api/skills':{skills:[]},'/api/coordinator-events':{tasks:[]}};
   return route.fulfill({json:data[path]||{}});});
  await page.goto(process.env.AGENT_DESK_TEST_URL || 'http://127.0.0.1:4310/');await page.locator('#open-workflows').click();
+ await page.locator('#automation-table .auto-tr[data-key]').filter({has:page.locator('.auto-name strong',{hasText:'Morning summary'})}).locator('.auto-more-button').click();await page.locator('.auto-menu').getByRole('menuitem',{name:'Run history'}).click();
  await page.waitForSelector('.run-row');
- const row=page.locator('.run-row').filter({hasText:'Morning summary'});
+ const row=page.locator('.run-row').first();
  const toggle=row.locator('.run-open');
  assert.equal(await toggle.getAttribute('aria-expanded'),'false');
  assert.equal(await page.locator('.run-detail').count(),0);
- // Clicking the workflow name opens its details.
+ // Clicking when it started opens its details.
  await toggle.click();
  await page.waitForSelector('#run-detail-f1');
  assert.equal(await toggle.getAttribute('aria-expanded'),'true');
@@ -58,14 +59,15 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  await page.waitForSelector('#run-detail-f1');
  assert.equal(await page.evaluate(()=>document.activeElement.classList.contains('run-open')),true,'focus left the toggle after re-render');
  // A running app shows it is still going and offers its live link.
- await page.locator('.run-row').filter({hasText:'Docs preview'}).locator('.run-open').click();
+ await page.locator('#automation-back').click();await page.locator('#automation-table .auto-tr[data-key]').filter({has:page.locator('.auto-name strong',{hasText:'Docs preview'})}).locator('.auto-more-button').click();await page.locator('.auto-menu').getByRole('menuitem',{name:'Run history'}).click();
+ await page.locator('.run-row').first().locator('.run-open').click();
  await page.waitForSelector('#run-detail-f2');
  assert.match(await page.locator('#run-detail-f2 .run-fact').nth(1).innerText(),/Still running/);
  assert.equal(await page.locator('#run-detail-f2 a',{hasText:'Open app'}).getAttribute('href'),'http://127.0.0.1:49321');
  await page.setViewportSize({width:390,height:844});
- await page.locator('#run-detail-f1').scrollIntoViewIfNeeded();
- assert.equal(await page.locator('#run-detail-f1 .run-detail-task').first().isVisible(),true);
+ await page.locator('#run-detail-f2').scrollIntoViewIfNeeded();
+ assert.equal(await page.locator('#run-detail-f2 .run-detail-task').first().isVisible(),true);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),true,'the details scroll the page sideways at 390px');
  assert.deepEqual(errors,[]);
- console.log('PASS: run rows open into details (timing, trigger, per-task state/duration/detail), output and session links, poll-stable, task links unaffected, keyboard and focus, running app link, 390px; mocked APIs');
+ console.log('PASS: on a workflow\'s page, run rows open into details (timing, trigger, per-task state/duration/detail), output and session links, poll-stable, task links unaffected, keyboard and focus, running app link, 390px; mocked APIs');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});

@@ -1,5 +1,5 @@
 // Tools are skills with a UI. Skills launches one beside a new agent session, so there is always an
-// agent to send notes to, and starts an agent session to build a new one.
+// agent to send notes to.
 let toolLaunchers=[];
 const toolAgents=()=>launchAccounts.filter(account=>['claude','codex'].includes(account.harness)).map(account=>account.id);
 function preferredToolAgent(){try{const key=localStorage.getItem('agent-desk-tool-agent');return toolAgents().includes(key)?key:'claude';}catch{return 'claude';}}
@@ -58,47 +58,3 @@ $('#skill-tool-launch').onclick=async()=>{
   }catch(error){$('#skill-tool-error').textContent=error.message;}
   finally{button.disabled=false;}
 };
-
-function skillLibraryRoot(){
-  const path=installedSkills.map(skill=>skill.path).find(path=>path.includes('/.agents/skills/'));
-  return path?path.slice(0,path.indexOf('/.agents/skills/')+'/.agents/skills'.length):terminalDefaultCwd;
-}
-function toolBuildPrompt(name,purpose,root){
-  const example=installedSkills.find(skill=>toolLaunchers.some(launcher=>launcher.id===skill.id));
-  return [`Build a new Agent Desk tool named "${name}": a skill whose UI opens beside an agent in Agent Desk.`,
-    `What it should let me do: ${purpose}`,
-    `Decide from that what the tool opens on: a file, a folder or repository, or nothing at all. Set "target" to "file", "directory" or "none" accordingly.`,
-    `Create it in ${root}/${name}/ with:`,
-    `- SKILL.md: frontmatter with name and description, then when to use the tool and how notes from its UI get back to the agent.`,
-    `- A stdlib-only Python HTTP server that serves the UI. Agent Desk runs it as \`<script> {target} --port {port} --no-browser\`, leaving out {target} when the target is "none". Serve on the port it is given.`,
-    `- plugin.json: {"name":"…","description":"…","server":{"run":"<script>.py","target":"file|directory|none"}}.`,
-    example?`Follow the conventions of an existing tool, such as the ${example.name} skill at ${example.path.replace(/\/SKILL\.md$/,'')}, including how its notes reach the agent.`:'',
-    `Before you finish, run the server the way Agent Desk will and check the UI loads. Once it works, it appears on the Agent Desk Skills page with a Launch button.`].filter(Boolean).join('\n\n');
-}
-$('#skills-build-tool').onclick=()=>{fillToolAgents($('#tool-build-agent'));$('#tool-build-error').textContent='';$('#tool-builder').showModal();$('#tool-build-name').focus();};
-$('#tool-builder-form').onsubmit=async event=>{
-  event.preventDefault();const submit=event.submitter;submit.disabled=true;$('#tool-build-error').textContent='';
-  try{
-    const name=$('#tool-build-name').value.trim(),profile=$('#tool-build-agent').value,root=skillLibraryRoot();
-    rememberToolAgent(profile);
-    const session=await launchAgentSession({cwd:root,profile,name:'Build tool · '+name,prompt:toolBuildPrompt(name,$('#tool-build-purpose').value.trim(),root)});
-    rememberBuiltTool(name);
-    $('#tool-builder').close();$('#tool-builder-form').reset();showSessionPane(session.id);
-  }catch(error){$('#tool-build-error').textContent=error.message;}
-  finally{submit.disabled=false;}
-};
-
-// A skill made by Build a skill is shared with every agent as it is created. A tool is written by an
-// agent instead, so Agent Desk remembers what it asked for and shares it once the skill appears.
-function builtTools(){try{return JSON.parse(localStorage.getItem('agent-desk-built-tools')||'[]');}catch{return [];}}
-function rememberBuiltTool(name){try{localStorage.setItem('agent-desk-built-tools',JSON.stringify([...new Set([...builtTools(),name])].slice(-50)));}catch{}}
-async function shareBuiltTools(){
-  const pending=builtTools(),ready=installedSkills.filter(skill=>pending.includes(skill.id));
-  if(!ready.length)return;
-  if(ready.some(skill=>skillHarnesses.some(harness=>!skill.availability?.[harness.id]))){
-    const result=await terminalRequest('/api/skills/sync',{});
-    installedSkills=result.skills;skillHarnesses=result.harnesses||[];renderSkillStatus();renderSkillList();
-    toast('Shared '+ready.map(skill=>skill.name).join(', ')+' with every agent.');
-  }
-  try{localStorage.setItem('agent-desk-built-tools',JSON.stringify(pending.filter(name=>!ready.some(skill=>skill.id===name))));}catch{}
-}

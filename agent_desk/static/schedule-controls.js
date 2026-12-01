@@ -34,5 +34,5 @@ function describe(cron,short=false){
  return {hourly:`Hourly at :${String(p.m).padStart(2,'0')}`,daily:`Daily ${time}`,weekdays:`Weekdays ${time}`,weekly:`${days[p.day]}s ${time}`,monthly:`Monthly, day ${p.date} ${time}`,custom:'Custom schedule'}[p.mode];
 }
 for(const id of ['frequency','hour','minute','weekday','monthday'])get(id).addEventListener('change',update);
-get('timezone').addEventListener('input',update);window.scheduleControls={load,refresh:update,describe};
+get('timezone').addEventListener('input',update);window.scheduleControls={load,refresh:update,describe,parse};
 })();

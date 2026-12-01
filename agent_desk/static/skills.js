@@ -33,7 +33,8 @@ function renderSkillList(){
 function skillGaps(){return installedSkills.reduce((count,skill)=>count+skillHarnesses.filter(h=>!skill.availability?.[h.id]).length,0);}
 function renderSkillStatus(){
   const gaps=skillGaps(),agents=skillHarnesses.length;
-  $('#skills-status').textContent=!agents?`${installedSkills.length} skills on this machine`:gaps?`${installedSkills.length} skills on this machine · ${gaps} ${gaps===1?'gap':'gaps'} across ${agents} agents`:`${installedSkills.length} skills on this machine · every one available to all ${agents} agents`;
+  const count=`<span><b>${installedSkills.length}</b> ${installedSkills.length===1?'skill':'skills'} on this machine</span>`;
+  $('#skills-status').innerHTML=!agents?count:gaps?`${count}<span><b>${gaps}</b> ${gaps===1?'gap':'gaps'} across ${agents} agents</span>`:`${count}<span>available to all <b>${agents}</b> agents</span>`;
   $('#skills-sync').hidden=!gaps;
 }
 async function loadSkills(){
@@ -44,7 +45,6 @@ async function loadSkills(){
   if(selectedSkill)selectedSkill=installedSkills.find(skill=>skill.path===selectedSkill.path)||null;
   renderSkillStatus();renderSkillList();
   if(selectedSkill)chooseSkill(selectedSkill);else if(installedSkills.length)chooseSkill(installedSkills[0]);
-  shareBuiltTools().catch(error=>toast('Could not share a new tool with every agent: '+error.message));
 }
 $('#open-skills').onclick=async()=>{
   switchPage('skills');
@@ -97,7 +97,6 @@ $('#skills-sync').onclick=async()=>{
   }catch(error){toast(error.message==='Not found'?'Restart Agent Desk to enable skill syncing.':error.message);}
   finally{button.disabled=false;}
 };
-$('#skills-back').onclick=()=>switchPage('agents');
 $('#skill-search').oninput=renderSkillList;
 $('#skill-task').oninput=()=>{if(selectedSkill)skillDrafts.set(selectedSkill.path,$('#skill-task').value);};
 $('#copy-skill-task').onclick=async()=>{

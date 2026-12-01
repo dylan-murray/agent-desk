@@ -407,6 +407,10 @@ class Handler(SimpleHTTPRequestHandler):
         # No other page may frame the desk (clickjacking into terminals) or load its
         # responses as scripts, images or styles (config.js would otherwise leak).
         policy, self.plugin_csp = getattr(self, 'plugin_csp', None), None
+        # Without this, browsers reuse page scripts by guesswork and show an old UI after an update.
+        if getattr(self, 'revalidate', False):
+            self.revalidate = False
+            self.send_header('Cache-Control', 'no-cache')
         self.send_header('Content-Security-Policy', policy or self.content_security_policy())
         self.send_header('X-Frame-Options', 'SAMEORIGIN')
         # A plugin page's own scripts come from an opaque origin, which counts as another origin.
@@ -668,6 +672,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({'error': str(exc)}, 500)
         if route.startswith('/api/'):
             return self.send_json({'error': 'Not found'}, 404)
+        self.revalidate = True
         return super().do_GET()
 
     def terminal_authorized(self):
@@ -1060,7 +1065,7 @@ class Handler(SimpleHTTPRequestHandler):
                     uses = WORKFLOWS.automation_uses(identity)
                     # Its schedules go only when the person deleting it was shown them and agreed.
                     if uses['configs'] and payload.get('remove_schedules') is not True:
-                        raise ValueError('Run & Schedule still uses this automation (' + ', '.join(sorted({c['name'] for c in uses['configs']})[:3]) + '). Delete it from Automations to remove those too.')
+                        raise ValueError('Workflows still use this automation (' + ', '.join(sorted({c['name'] for c in uses['configs']})[:3]) + '). Delete it from Automations to remove those too.')
                     released = WORKFLOWS.release_automation(identity) if uses['configs'] else None
                     return self.send_json(SPECIAL_AGENTS.delete_role(identity) | {'released': released})
                 if self.path == '/api/special-agents/finding':

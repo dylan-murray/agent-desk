@@ -7,7 +7,7 @@
    underline composer, and the inline rename inputs. */
 :root{--field-focus:#4c8cdb;--field-ring:0 0 0 3px #4c8cdb2e}
 :is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select):focus{outline:none!important}
-:is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select):not(.xterm-helper-textarea,[data-coord-id=coord-input],.desk-name-input,.pane-name-input,.search input):focus{border-color:var(--field-focus)!important;box-shadow:var(--field-ring)!important}
+:is(input:not([type=checkbox],[type=radio],[type=range],[type=color],[type=file]),textarea,select):not(.xterm-helper-textarea,[data-coord-id=coord-input],.desk-name-input,.pane-name-input,.search input,.auto-search input):focus{border-color:var(--field-focus)!important;box-shadow:var(--field-ring)!important}
 .search:focus-within{border-color:var(--field-focus)!important;box-shadow:var(--field-ring)}
 .search input:focus{box-shadow:none!important}
 

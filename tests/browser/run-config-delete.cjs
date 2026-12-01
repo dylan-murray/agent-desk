@@ -27,17 +27,23 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
     await api('/api/workflows/run',{id:workflow.id});
     const run=await poll(async()=>{const data=await api('/api/workflows');return data.executions.find(e=>e.config_id===config.id&&e.state==='succeeded');});
     await page.evaluate(()=>window.refreshWorkflows());
-    const card=()=>page.locator('#run-configs article').filter({hasText:config.name});
+    const offered=()=>page.locator('#schedule-tasks select').first().evaluate((s,id)=>[...s.options].some(o=>o.value===id),config.id);
+    const openDelete=async target=>{
+      if(!await target.locator('#schedule-dialog').evaluate(d=>d.open)){await target.locator('#new-workflow').click();await target.locator('#schedule-tasks select').first().selectOption(target===page?config.id:'legacy');}
+      if(!await target.locator('#run-config-dialog').evaluate(d=>d.open))await target.locator('#schedule-tasks .schedule-task-edit').first().click();
+      await target.locator('#run-config-delete').click();
+    };
     const dialog=page.locator('#run-config-delete-dialog');
     let deletes=0;page.on('request',r=>{if(new URL(r.url()).pathname==='/api/workflows/delete-config')deletes++;});
-    await card().getByRole('button',{name:'Delete',exact:true}).click();
-    assert.match(await dialog.textContent(),/Past runs, logs, and Inbox results stay available/);
-    await dialog.getByRole('button',{name:'Keep configuration'}).click();assert.equal(deletes,0);
+    await openDelete(page);
+    assert.match(await dialog.textContent(),/Past runs, their output and Inbox results stay available/);
+    await dialog.getByRole('button',{name:'Keep it'}).click();assert.equal(deletes,0);
+    assert.equal(await page.locator('#run-config-dialog').evaluate(d=>d.open),true,'keeping it returns to the command');
     await capture(page,'after');
-    await card().getByRole('button',{name:'Delete',exact:true}).click();
-    await dialog.getByRole('button',{name:'Delete configuration',exact:true}).click();
+    await openDelete(page);
+    await dialog.getByRole('button',{name:'Delete command',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#run-config-delete-dialog [role=alert]').textContent.includes('Used by'));
-    assert.equal(await card().count(),1);
+    assert.equal(await offered(),true);
     await capture(page,'delete-desktop');
     await page.setViewportSize({width:390,height:844});
     await page.locator('annotate-anything .launcher').click();
@@ -50,25 +56,25 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
     await api('/api/workflows/delete',{id:workflow.id});workflow=null;
     const before=deletes;
     await dialog.locator('.config-delete-confirm').evaluate(b=>{b.click();b.click();});
-    await dialog.waitFor({state:'hidden'});await card().waitFor({state:'hidden'});
+    await dialog.waitFor({state:'hidden'});await page.locator('#run-config-dialog').waitFor({state:'hidden'});
     assert.equal(deletes,before+1,'double clicks must send only one deletion');
+    assert.equal(await offered(),false,'the builder stops offering a deleted command');
+    assert.equal(await page.locator('#schedule-tasks select').first().inputValue(),'');
+    await page.locator('#schedule-dialog').evaluate(d=>d.close());
     const saved=await api('/api/workflows');
     assert.ok(!saved.configs.some(c=>c.id===config.id));
     assert.equal(saved.executions.find(e=>e.id===run.id).config_name,config.name);
     assert.equal((await api('/api/workflows/logs?id='+run.id)).text.trim(),'Retained configuration output');
     await page.setViewportSize({width:1440,height:1000});
-    await page.locator('#workflow-history .run-open').filter({hasText:'Config deletion history '+path.basename(root)}).click();
-    const detail=page.locator('#run-detail-'+run.flow_id);
-    assert.match(await detail.textContent(),new RegExp(config.name));
-    assert.match(await detail.locator('.run-detail-summary').textContent(),/TriggerManual/);
-    await detail.getByRole('button',{name:'Output',exact:true}).click();
+    // The workflow is gone, so its run and output live on in the Inbox.
+    await page.locator('#open-inbox').click();
+    const item=page.locator(`[data-inbox-item="${run.id}"]`);await item.waitFor();
+    assert.match(await item.textContent(),new RegExp(config.name));
+    await item.click();await page.getByRole('button',{name:'Open output',exact:true}).click();
     await page.locator('#run-log-dialog').waitFor({state:'visible'});
     assert.match(await page.locator('#run-log-title').textContent(),new RegExp(config.name));
     assert.match(await page.locator('#run-log-content').textContent(),/Retained configuration output/);
     await page.locator('#run-log-dialog .close-dialog').click();
-    await page.locator('#open-inbox').click();
-    await page.locator(`[data-inbox-item="${run.id}"]`).waitFor();
-    assert.match(await page.locator(`[data-inbox-item="${run.id}"]`).textContent(),new RegExp(config.name));
     config=null;
     // Deleting an automation launch configuration keeps the saved automation itself.
     role=await api('/api/special-agents/save',{name:'Keep saved automation',kind:'watcher',scope:'Local fixtures',instructions:'No work',cwd:root,choice:'custom',command:process.execPath,mode:'direct'});
@@ -92,10 +98,10 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
     assert.equal(await legacy.locator('#schedule-trigger option[value=event]').evaluate(option=>option.disabled),true);
     await capture(legacy,'update-pending');
     await legacy.locator('.event-manager-close').click();
-    await legacy.locator('#run-configs').getByRole('button',{name:'Delete',exact:true}).click();
+    await openDelete(legacy);
     await legacy.locator('.config-delete-confirm').click();
     await legacy.waitForFunction(()=>document.querySelector('#run-config-delete-dialog [role=alert]').textContent.includes('not been deleted'));
-    assert.equal(await legacy.locator('#run-configs article').count(),1);
+    assert.equal(await legacy.locator('#schedule-tasks select').first().inputValue(),'legacy');
     assert.deepEqual(errors,[]);
     console.log('PASS: Event sources visible, real config deletion, confirmation/cancel/refusal, duplicate click guard, retained named history/logs/Inbox, saved automation retained, auth, narrow/modal annotations, explicit old-server activation state.');
   }finally{

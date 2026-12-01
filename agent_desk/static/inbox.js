@@ -3,6 +3,9 @@
   let saved={roles:[],inbox:[],runs:[]},filter='open',selected=null,signature='';
   // History items cleared from the Inbox. They are only hidden: the reports, runs and results stay where they live.
   let cleared=new Set(),showCleared=false;
+  // Items picked with their boxes, for Mark reviewed or Dismiss on all of them at once.
+  let picked=new Set(),anchor=null,pickable=[];
+  const FILTERS={open:'Open',attention:'Needs you',review:'Ready for review',history:'History',all:'All'};
   const historyKey=item=>(item.coord?'coord:':item.workflow?'run:':item.pr?'pr:':'report:')+item.id;
   const el=id=>document.getElementById(id);
   const text=(tag,value,className='')=>{const node=document.createElement(tag);node.textContent=value;node.className=className;return node;};
@@ -29,7 +32,7 @@
       return {...item,source:role?.name||'Automation',terminal:run?.terminal_id,
         category:item.state!=='review'?'history':'review',problem:{blocked:'Blocked',failed:'Failed'}[run?.state]||null};
     });
-    const workflowItems=workflowData.executions.filter(run=>['succeeded','ready','failed','blocked','interrupted'].includes(run.state)&&!(run.agent_run&&saved.inbox.some(item=>item.event_key==='run:'+run.agent_run))).map(run=>{const config=workflowData.configs.find(c=>c.id===run.config_id);return {id:run.id,title:(config?.name||run.config_name||'Scheduled task')+' · '+run.state,detail:run.detail||'Open output to inspect this run.',source:'Run & Schedule',category:run.review_state!=='review'?'history':'review',problem:{failed:'Failed',blocked:'Blocked',interrupted:'Interrupted'}[run.state]||null,state:run.review_state,created:run.finished||run.created,workflow:true,url:run.state==='ready'&&run.port?'http://127.0.0.1:'+run.port:''};});
+    const workflowItems=workflowData.executions.filter(run=>['succeeded','ready','failed','blocked','interrupted'].includes(run.state)&&!(run.agent_run&&saved.inbox.some(item=>item.event_key==='run:'+run.agent_run))).map(run=>{const config=workflowData.configs.find(c=>c.id===run.config_id),flow=(workflowData.flows||[]).find(f=>f.id===run.flow_id),workflow=flow&&(workflowData.workflows||[]).find(w=>w.id===flow.workflow_id);return {id:run.id,title:(config?.name||run.config_name||'Scheduled task')+' · '+run.state,detail:run.detail||'Open output to inspect this run.',source:workflow?.name||'Automations',category:run.review_state!=='review'?'history':'review',problem:{failed:'Failed',blocked:'Blocked',interrupted:'Interrupted'}[run.state]||null,state:run.review_state,created:run.finished||run.created,workflow:true,url:run.state==='ready'&&run.port?'http://127.0.0.1:'+run.port:''};});
     const coordinatorItems=(demo?[]:coordinatorTasks).filter(task=>task.result!==null).map(task=>{
       const active=agents.some(agent=>agent.id===task.controller&&agent.exit_code===null);
       const delivery=task.acknowledged?'Acknowledged':!active?'Coordinator offline':!task.connection?'Manual inbox check required':task.connection==='policy-blocked'?'Claude channels blocked by organization policy · open coordinator and request an inbox check':task.connection==='delivery-error'?(task.coordinator_harness==='grok'?'Reply delivery stopped · restart the coordinator or request a manual inbox check':'Event bridge error · inspect coordinator'):task.connection==='disconnected'?'Event bridge disconnected':task.connection==='delivery-paused'?'Reply delivery paused after interrupt · send a new message in the coordinator to resume':task.connection==='editing'?'Reply queued while you are typing':task.connection==='needs-input'?'Reply queued until you answer the coordinator':task.delivery==='sent'?'Notification sent · awaiting acknowledgement':['sending','uncertain'].includes(task.delivery)?'Delivery uncertain · inspect coordinator before retrying':'Notification queued';
@@ -154,35 +157,46 @@
     const open=all.filter(item=>item.state==='review').length;
     el('review-count').textContent=open;el('review-count').classList.toggle('hidden',!open);el('review-count').classList.toggle('has-reviews',open>0);
     el('open-inbox').setAttribute('aria-label',`Inbox, ${open} items need attention or review`);
-    const next=JSON.stringify([all,filter,selected,query,showCleared,[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
+    const next=JSON.stringify([all,filter,selected,query,showCleared,[...picked],[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
     const focused=document.activeElement;
     const focusKey=focused?.dataset.inboxItem||focused?.dataset.inboxFilter||focused?.dataset.inboxAction;
     const focusAttribute=focused?.dataset.inboxItem?'data-inbox-item':focused?.dataset.inboxFilter?'data-inbox-filter':focused?.dataset.inboxAction?'data-inbox-action':null;
     const caret=focused?.tagName==='TEXTAREA'?[focused.selectionStart,focused.selectionEnd]:null;
     const scroll=el('inbox-list').scrollTop;
+    const waiting=all.filter(item=>matches(item,'open')).length,needYou=all.filter(item=>matches(item,'attention')).length,ready=all.filter(item=>matches(item,'review')).length;
+    el('inbox-counts').innerHTML=!waiting?'<span>Nothing waiting on you</span>':`<span><b>${waiting}</b> open</span>`+(needYou?`<span class="problem"><b>${needYou}</b> ${needYou===1?'needs':'need'} you</span>`:'')+(ready?`<span><b>${ready}</b> ready for review</span>`:'');
     const filters=el('inbox-filters');filters.replaceChildren();
-    for(const [key,label] of [['open','Open'],['attention','Needs you'],['review','Ready for review'],['history','History'],['all','All']]){
-      const button=action(`${label} ${all.filter(item=>matches(item,key)).length}`,()=>{filter=key;selected=null;render();});
+    for(const [key,label] of Object.entries(FILTERS)){
+      const button=action(`${label} ${all.filter(item=>matches(item,key)).length}`,()=>{filter=key;selected=null;picked.clear();render();});
       button.dataset.inboxFilter=key;button.setAttribute('aria-pressed',filter===key);filters.append(button);
     }
     const visible=all.filter(item=>matches(item,filter)&&`${item.title} ${titleOf(item)} ${item.detail} ${item.source} ${(item.findings||[]).map(f=>f.title+' '+f.detail).join(' ')}`.toLowerCase().includes(query));
-    updateBulkDismiss(visible,query);
+    pickable=dismissable(visible);
+    for(const id of picked)if(!pickable.some(item=>item.id===id))picked.delete(id);
+    updatePicking(query);
     updateClearHistory(all);
     if(!visible.some(item=>item.id===selected))selected=visible[0]?.id||null;
-    const list=el('inbox-list');list.replaceChildren();
+    const list=el('inbox-list');list.replaceChildren();list.classList.toggle('pickable',pickable.length>0);list.classList.toggle('picking',picked.size>0);
     if(!visible.length)list.append(text('div',query?'No matching items.':filter==='open'?'You’re caught up. New findings and requests will appear here.':'No items in this view.','special-empty'));
     for(const item of visible){
       const row=document.createElement('button');row.className='inbox-row';row.dataset.inboxItem=item.id;row.setAttribute('aria-pressed',item.id===selected);
       row.append(text('span',item.category==='attention'?'Needs you':item.category==='history'?(item.state==='done'?'Reviewed':'Dismissed'):'Ready for review','inbox-category '+item.category),text('strong',titleOf(item)),text('span',item.source,'special-meta'),
         text('span',bodyOf(item).replace(/^[#=─_>-]+\s*/gm,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*`|]/g,'').slice(0,160),'inbox-excerpt'));
-      row.onclick=()=>{selected=item.id;render();};list.append(row);
+      row.onclick=()=>{selected=item.id;render();};
+      const entry=document.createElement('div');entry.className='inbox-item';
+      if(pickable.includes(item)){
+        const box=document.createElement('button');box.type='button';box.className='inbox-box inbox-pick';box.setAttribute('role','checkbox');box.setAttribute('aria-checked',String(picked.has(item.id)));
+        box.setAttribute('aria-label','Select '+titleOf(item));box.dataset.inboxAction='pick-'+item.id;box.onclick=event=>togglePick(item.id,event.shiftKey);
+        entry.classList.toggle('picked',picked.has(item.id));entry.append(box);
+      }
+      entry.append(row);list.append(entry);
     }
     list.scrollTop=scroll;
     const detail=el('inbox-detail');const detailScroll=detail.scrollTop;
     const previous=detail.dataset.item;detail.replaceChildren();detail.dataset.item=selected||'';detail.onscroll=null;
     const item=visible.find(item=>item.id===selected);
     if(!item){detail.append(text('div','Select an item to see its context and next steps.','special-empty'));return;}
-    detail.append(text('p',item.live?'SESSION · RESPONSE REQUESTED':item.coord?'WORKER REPLY · '+item.source:item.pr?item.source.toUpperCase():'AUTOMATION · '+item.source,'inbox-kicker'),text('h2',titleOf(item)));
+    detail.append(text('p',item.live?'SESSION · RESPONSE REQUESTED':item.coord?'WORKER REPLY · '+item.source:item.pr?item.source.toUpperCase():(item.workflow?'WORKFLOW · ':'AUTOMATION · ')+item.source,'inbox-kicker'),text('h2',titleOf(item)));
     if(item.created)detail.append(text('p',new Date(item.created*1000).toLocaleString()+(item.problem&&item.category!=='history'?' · '+item.problem:''),'special-meta'));
     const popout=text('a','Open as document ↗','inbox-popout');popout.href='/inbox-document.html?kind='+(item.live?'session':item.coord?'worker':item.workflow?'workflow':item.pr?'pr':'automation')+'&item='+encodeURIComponent(item.live?item.terminal:item.id);popout.target='_blank';popout.rel='noopener noreferrer';detail.append(popout);
     // The report reads in a column; when it has sections, an outline of them sits on the right.
@@ -230,36 +244,88 @@
   document.body.append(dismissDialog);
   let dismissing=false,pending=[];
   const dismissable=list=>list.filter(item=>!item.live&&item.state==='review');
-  function updateBulkDismiss(visible,query){
-    const button=el('inbox-dismiss-all'),items=dismissable(visible);
-    button.hidden=!items.length;if(!items.length)return;
-    const scope='the '+({open:'Open',history:'History'}[filter]||filter)+' view';
-    button.textContent='Dismiss all '+items.length;
-    button.setAttribute('aria-label',`Dismiss all ${items.length} items in ${scope}`);
-    button.onclick=()=>openBulkDismiss(items,scope,query);
+  // Shift-click picks every item between the last one picked and this one.
+  function togglePick(id,range){
+    const ids=pickable.map(item=>item.id);
+    if(range&&ids.includes(anchor)){const on=!picked.has(id),[from,to]=[ids.indexOf(anchor),ids.indexOf(id)].sort((a,b)=>a-b);ids.slice(from,to+1).forEach(each=>on?picked.add(each):picked.delete(each));}
+    else if(picked.has(id))picked.delete(id);else picked.add(id);
+    anchor=id;render();
   }
-  function openBulkDismiss(items,scope,query){
-    if(dismissing)return;pending=items;
-    dismissDialog.querySelector('.inbox-dismiss-scope').textContent=`${items.length} item${items.length===1?'':'s'} in ${scope}${query?' matching “'+query+'”':''}.`;
+  function pick(list){picked=new Set(list.map(item=>item.id));closeSelectMenu();render();}
+  function closeSelectMenu(){el('inbox-select-options').hidden=true;el('inbox-select-menu').setAttribute('aria-expanded','false');}
+  function updatePicking(query){
+    const count=picked.size,total=pickable.length,box=el('inbox-select-all');
+    el('inbox-select').hidden=!total;if(!total)closeSelectMenu();
+    box.setAttribute('aria-checked',!count?'false':count===total?'true':'mixed');
+    box.setAttribute('aria-label',count?'Clear selection':`Select all ${total}`);
+    el('inbox-toolbar').classList.toggle('picking',count>0);
+    el('inbox-search').closest('label').hidden=count>0;el('inbox-picked').hidden=!count;
+    const label=el('inbox-picked-count');
+    if(count>1&&count===total){label.replaceChildren(document.createTextNode(`All ${total} `),text('span',query?'matching':'in '+FILTERS[filter]));}
+    else label.textContent=`${count} selected`;
+    const dismiss=el('inbox-picked-dismiss');dismiss.dataset.tip=`Dismiss ${count}`;dismiss.setAttribute('aria-label',dismiss.dataset.tip);
+    const reviewed=el('inbox-picked-reviewed');reviewed.dataset.tip=`Mark ${count} reviewed`;reviewed.setAttribute('aria-label',reviewed.dataset.tip);
+    const options=el('inbox-select-options');options.replaceChildren();
+    for(const [name,list] of [['All',pickable],['Needs you',pickable.filter(item=>item.category==='attention')],['Ready for review',pickable.filter(item=>item.category==='review')],['None',[]]]){
+      if(name==='None')options.append(document.createElement('hr'));
+      const option=document.createElement('button');option.type='button';option.setAttribute('role','menuitem');option.append(text('b',name),text('span',name==='None'?'':String(list.length)));
+      option.disabled=name!=='None'&&!list.length;option.onclick=()=>pick(list);options.append(option);
+    }
+  }
+  const pickedItems=()=>pickable.filter(item=>picked.has(item.id));
+  el('inbox-select-all').onclick=()=>pick(picked.size?[]:pickable);
+  el('inbox-select-menu').onclick=()=>{const options=el('inbox-select-options'),open=options.hidden;options.hidden=!open;el('inbox-select-menu').setAttribute('aria-expanded',String(open));if(open)options.querySelector('button:not(:disabled)')?.focus();};
+  el('inbox-select-options').addEventListener('keydown',event=>{
+    const choices=[...el('inbox-select-options').querySelectorAll('button:not(:disabled)')],at=choices.indexOf(document.activeElement);
+    if(event.key==='ArrowDown'||event.key==='ArrowUp'){event.preventDefault();choices[(at+(event.key==='ArrowDown'?1:choices.length-1))%choices.length]?.focus();}
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeSelectMenu();el('inbox-select-menu').focus();}
+  });
+  document.addEventListener('click',event=>{if(!el('inbox-select').contains(event.target))closeSelectMenu();});
+  el('inbox-picked-clear').onclick=()=>pick([]);
+  el('inbox-picked-dismiss').onclick=()=>openBulkDismiss(pickedItems());
+  el('inbox-picked-reviewed').onclick=async()=>{
+    const button=el('inbox-picked-reviewed'),items=pickedItems();if(!items.length||button.disabled)return;button.disabled=true;
+    const {done,failure}=await review(items,'done');button.disabled=false;
+    toast(failure?`Marked ${done} of ${items.length} reviewed. ${failure.message}`:`Marked ${done} item${done===1?'':'s'} reviewed.`);
+    if(!failure)picked.clear();render();
+  };
+  // x picks the item you are on, Esc lets go of everything picked.
+  document.addEventListener('keydown',event=>{
+    if(el('inbox-page').classList.contains('hidden')||document.querySelector('dialog[open]')||event.defaultPrevented||event.metaKey||event.ctrlKey||event.altKey)return;
+    if(event.target.closest?.('input,textarea,select,[contenteditable]'))return;
+    if(event.key==='Escape'&&picked.size){event.preventDefault();pick([]);}
+    if(event.key==='x'){const id=event.target.closest?.('.inbox-item')?.querySelector('.inbox-row')?.dataset.inboxItem||selected;if(pickable.some(item=>item.id===id)){event.preventDefault();togglePick(id,false);}}
+  });
+  function openBulkDismiss(items){
+    if(dismissing||!items.length)return;pending=items;
+    const query=el('inbox-search').value.trim();
+    dismissDialog.querySelector('.inbox-dismiss-scope').textContent=`${items.length} selected item${items.length===1?'':'s'} in ${FILTERS[filter]}${query?' matching “'+query+'”':''}.`;
+    dismissDialog.querySelector('.inbox-dismiss-confirm').textContent=`Dismiss ${items.length}`;
     dismissDialog.querySelector('[role=alert]').textContent='';
     dismissDialog.showModal();dismissDialog.querySelector('.inbox-dismiss-cancel').focus();
   }
   dismissDialog.querySelector('.inbox-dismiss-cancel').onclick=()=>dismissDialog.close();
   dismissDialog.addEventListener('cancel',event=>{if(dismissing)event.preventDefault();});
-  function dismissItem(item){
+  // A coordinator reply has no reviewed or dismissed, only handled.
+  function reviewItem(item,state){
     if(item.coord)return terminalRequest('/api/coordinator-events/ack',{id:item.id,controller:item.coord});
-    return terminalRequest(item.workflow?'/api/workflows/review':item.pr?'/api/pull-requests/review':'/api/special-agents/review',{id:item.id,state:'dismissed'});
+    return terminalRequest(item.workflow?'/api/workflows/review':item.pr?'/api/pull-requests/review':'/api/special-agents/review',{id:item.id,state});
   }
-  dismissDialog.querySelector('.inbox-dismiss-confirm').onclick=async()=>{
-    if(dismissing)return;dismissing=true;
-    const buttons=[...dismissDialog.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);
+  async function review(items,state){
     let done=0,failure=null;
-    for(const item of pending){try{await dismissItem(item);done++;}catch(error){failure=error;break;}}
+    for(const item of items){try{await reviewItem(item,state);done++;}catch(error){failure=error;break;}}
     // Refresh every source: one view can mix automation, workflow and coordinator items.
     try{await window.refreshAutomations?.();}catch(error){failure=failure||error;}
     try{await window.refreshWorkflows?.();}catch(error){failure=failure||error;}
     await refreshCoordinatorEvents();await refreshPullRequests();
+    return {done,failure};
+  }
+  dismissDialog.querySelector('.inbox-dismiss-confirm').onclick=async()=>{
+    if(dismissing)return;dismissing=true;
+    const buttons=[...dismissDialog.querySelectorAll('button')];buttons.forEach(button=>button.disabled=true);
+    const {done,failure}=await review(pending,'dismissed');
     dismissing=false;buttons.forEach(button=>button.disabled=false);
+    if(!failure)picked.clear();
     if(failure)dismissDialog.querySelector('[role=alert]').textContent=`Dismissed ${done} of ${pending.length}. ${failure.message}`;
     else{dismissDialog.close();toast(`Dismissed ${done} item${done===1?'':'s'}.`);}
     render();
@@ -276,7 +342,7 @@
   setInterval(()=>{if(!demo){refreshCoordinatorEvents();refreshPullRequests();}},5000);
   refreshCoordinatorEvents();refreshPullRequests();
   const clearDialog=document.createElement('dialog');clearDialog.className='schedule-delete-dialog inbox-dismiss-dialog';clearDialog.setAttribute('aria-labelledby','inbox-clear-title');
-  clearDialog.innerHTML='<h2 id="inbox-clear-title">Clear History?</h2><p class="inbox-clear-scope"></p><p class="muted">Nothing is deleted. Run output stays in Run &amp; Schedule, coordinator results stay with their coordinator, and History can show cleared items again.</p><p class="error-banner" role="alert"></p><div class="dialog-actions"><button type="button" class="button inbox-clear-cancel">Cancel</button><button type="button" class="button danger inbox-clear-confirm">Clear history</button></div>';
+  clearDialog.innerHTML='<h2 id="inbox-clear-title">Clear History?</h2><p class="inbox-clear-scope"></p><p class="muted">Nothing is deleted. Run output stays in Automations, coordinator results stay with their coordinator, and History can show cleared items again.</p><p class="error-banner" role="alert"></p><div class="dialog-actions"><button type="button" class="button inbox-clear-cancel">Cancel</button><button type="button" class="button danger inbox-clear-confirm">Clear history</button></div>';
   document.body.append(clearDialog);
   let clearing=[];
   // Clear history is offered on every filter, not only History.
@@ -299,6 +365,7 @@
   fetch('/api/inbox/cleared').then(response=>response.ok?response.json():{keys:[]}).then(data=>{cleared=new Set(data.keys||[]);render();}).catch(()=>{});
   window.updateWorkflowInbox=data=>{workflowData=data;render();};
   window.renderWorkInbox=render;
+  window.showInboxItem=id=>{filter='all';selected=id;signature='';switchPage('inbox');render();el('inbox-list')?.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});};
   window.updateAutomationInbox=data=>{saved=data;render();};
   window.setInboxStatus=message=>{el('inbox-status').textContent=message;};
   el('open-inbox').onclick=()=>{switchPage('inbox');render();window.refreshAutomations?.();refreshCoordinatorEvents();refreshPullRequests();};
