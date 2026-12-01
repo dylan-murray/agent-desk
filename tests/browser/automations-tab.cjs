@@ -43,6 +43,8 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   for(const tab of ['#open-inbox','#open-skills']){await page.locator(tab).click();await page.waitForTimeout(150);headers.push(await headerOf());}
   check('Automations, Inbox and Skills share one header: back link, tinted icon and 24px title in the same place, then a summary line',()=>{assert.deepEqual(headers.map(h=>[h.title,h.tint,h.size,h.back[0],h.summary]),[['Automations','automations','24px','← Sessions',true],['Inbox','inbox','24px','← Sessions',true],['Skills','skills','24px','← Sessions',true]]);
    for(const h of headers.slice(1)){assert.deepEqual(h.at,headers[0].at);assert.deepEqual(h.tile,headers[0].tile);assert.deepEqual(h.back,headers[0].back);}});
+  const searches=await page.evaluate(()=>{const list=document.getElementById('skill-list'),search=document.querySelector('.skill-search').getBoundingClientRect(),inbox=getComputedStyle(document.querySelector('.inbox-search'));return {skills:Math.round(search.width)===list.clientWidth&&getComputedStyle(list).paddingRight==='0px',inbox:[inbox.marginTop,inbox.marginRight,inbox.marginBottom,inbox.marginLeft]};});
+  check('Skills search is as wide as the list under it, and Inbox search has the same space on every side',()=>assert.deepEqual(searches,{skills:true,inbox:['10px','10px','10px','10px']}));
   await page.locator('#skills-page .page-back').click();
   const backed=await page.evaluate(()=>[document.getElementById('agents-page').classList.contains('hidden'),document.getElementById('open-sessions').classList.contains('active')]);
   check('← Sessions goes back to Sessions',()=>assert.deepEqual(backed,[false,true]));
