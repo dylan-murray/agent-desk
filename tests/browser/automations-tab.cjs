@@ -23,14 +23,14 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
    if(path==='/api/workflows/toggle'){const body=request.postDataJSON();writes.push(['toggle',body]);const w=workflows.workflows.find(w=>w.id===body.id);w.enabled=body.enabled;w.next_due=body.enabled?tomorrow/1000:null;return route.fulfill({json:w});}
    if(path==='/api/workflows/run'){writes.push(['run',request.postDataJSON()]);return route.fulfill({json:{started:true}});}
    if(request.method()==='POST'&&!['/api/feedback','/api/editor/pending','/api/terminals/resize'].includes(path)){writes.push([path]);return route.fulfill({status:400,json:{error:'Fixture'}});}
-   const data={'/api/agents':{agents:[]},'/api/feedback':{notes:[],deleted:[]},'/api/special-agents':agents,'/api/workflows':workflows,'/api/terminal-auth':{token:'fixture',cwd:'/tmp'},'/api/projects':{projects:[]},'/api/event-bus':{sources:[],events:[],queued:0,capacity:256,policy:''},'/api/coordinators':{coordinators:[]}};
+   const data={'/api/agents':{agents:[]},'/api/feedback':{notes:[],deleted:[]},'/api/special-agents':agents,'/api/workflows':workflows,'/api/terminal-auth':{token:'fixture',cwd:'/tmp'},'/api/projects':{projects:[]},'/api/event-bus':{sources:[],events:[],queued:0,capacity:256,policy:''},'/api/coordinators':{coordinators:[]},'/api/skills':{skills:[],harnesses:[]}};
    return route.fulfill({json:data[path]||{}});});
   await page.goto(process.env.AGENT_DESK_TEST_URL);
   const nav=await page.$$eval('#header-nav > button',buttons=>buttons.map(b=>b.textContent.trim()).filter(Boolean));
   check('the header has one Automations tab and no Run & Schedule',()=>assert.deepEqual(nav.map(n=>n.replace(/\s*\d+$/,'')),['Sessions','Automations','Inbox','Skills']));
   await page.locator('#open-workflows').click();
   await page.waitForFunction(()=>document.querySelectorAll('#automation-table .auto-tr[data-key]').length===3);
-  const page1=await page.evaluate(()=>({crumb:document.getElementById('breadcrumb').textContent,title:document.querySelector('#workflows-page h1').textContent,scheduler:document.getElementById('workflows-status').textContent,counts:document.getElementById('automation-counts').innerText.replace(/\s+/g,' '),bolt:!!document.querySelector('#workflows-page .auto-title .auto-bolt'),
+  const page1=await page.evaluate(()=>({crumb:document.getElementById('breadcrumb').textContent,title:document.querySelector('#workflows-page h1').textContent,scheduler:document.getElementById('workflows-status').textContent,counts:document.getElementById('automation-counts').innerText.replace(/\s+/g,' '),bolt:!!document.querySelector('#workflows-page .page-title .page-tile[data-tint=automations]'),
    intro:document.querySelectorAll('#workflows-page>.special-heading p,#workflows-page>.special-heading .eyebrow').length,tabs:document.querySelectorAll('#automation-tabs,.auto-tab').length,groups:document.querySelectorAll('#automation-table .auto-group,#automation-table .auto-th').length,
    detail:document.getElementById('automation-detail').hidden,actions:[...document.querySelectorAll('#workflows-page>.special-heading .special-actions button')].map(b=>b.textContent.trim()),old:!!document.querySelector('#special-agents-page,#special-roles,#workflow-cards,#schedule-menu,#schedule-rows,#run-configs,#new-run-config,#automation-panel,#workflow-choice')}));
   check('the tab is named Automations',()=>{assert.equal(page1.crumb,'Automations');assert.equal(page1.title,'Automations');});
@@ -38,6 +38,15 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   check('one list with no tabs, group titles or column header, and no shared map or history under it',()=>{assert.equal(page1.tabs,0);assert.equal(page1.groups,0);assert.equal(page1.detail,true);});
   check('the page makes automations and workflows; no cards, panel, schedule table or launch configurations',()=>{assert.deepEqual(page1.actions.slice(-2),['＋ Workflow','＋ New automation']);assert.equal(page1.old,false);});
   await page.screenshot({path:evidence('automations-tab-01-page.png')});
+  const headerOf=()=>page.evaluate(()=>{const shown=[...document.querySelectorAll('main>.page')].find(p=>!p.classList.contains('hidden')),h=shown.querySelector('.page-head h1'),tile=shown.querySelector('.page-head .page-tile'),back=shown.querySelector('.page-back');const at=e=>[Math.round(e.getBoundingClientRect().x),Math.round(e.getBoundingClientRect().y)];return {title:h.textContent,size:getComputedStyle(h).fontSize,at:at(h),tile:at(tile),tint:tile.dataset.tint,back:[back.textContent,...at(back)],summary:!!shown.querySelector('.page-head+.page-sum')};});
+  const headers=[await headerOf()];
+  for(const tab of ['#open-inbox','#open-skills']){await page.locator(tab).click();await page.waitForTimeout(150);headers.push(await headerOf());}
+  check('Automations, Inbox and Skills share one header: back link, tinted icon and 24px title in the same place, then a summary line',()=>{assert.deepEqual(headers.map(h=>[h.title,h.tint,h.size,h.back[0],h.summary]),[['Automations','automations','24px','← Sessions',true],['Inbox','inbox','24px','← Sessions',true],['Skills','skills','24px','← Sessions',true]]);
+   for(const h of headers.slice(1)){assert.deepEqual(h.at,headers[0].at);assert.deepEqual(h.tile,headers[0].tile);assert.deepEqual(h.back,headers[0].back);}});
+  await page.locator('#skills-page .page-back').click();
+  const backed=await page.evaluate(()=>[document.getElementById('agents-page').classList.contains('hidden'),document.getElementById('open-sessions').classList.contains('active')]);
+  check('← Sessions goes back to Sessions',()=>assert.deepEqual(backed,[false,true]));
+  await page.locator('#open-workflows').click();await page.waitForFunction(()=>document.querySelectorAll('#automation-table .auto-tr[data-key]').length===3);
   const searchHidden=await page.locator('#automation-search-box').isHidden();
   const topCorner=await page.locator('#automation-table .auto-tr[data-key]').first().evaluate(r=>getComputedStyle(r).borderTopLeftRadius);
   check('a short list has no filter bar, and its first row keeps the list\'s rounded corner',()=>{assert.equal(searchHidden,true);assert.equal(topCorner,'11px');});

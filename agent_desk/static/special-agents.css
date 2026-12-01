@@ -65,10 +65,8 @@
 .automation-delete-dialog .automation-delete-confirm{color:#e6aaa8;border-color:#e6aaa845;background:#e6aaa80c}
 
 /* ---- Inbox: the old list and report given the full height, with the report's outline, folding, links and Reply ---- */
-#inbox-page{padding:20px 28px 28px}
-#inbox-page>.inbox-heading{margin:0 0 8px;padding:0;align-items:center}
-#inbox-page>.inbox-heading h1{margin:0;font-size:22px;letter-spacing:-.4px}
-#inbox-page>#inbox-status{margin:0 0 6px}
+#inbox-page{padding:26px}
+#inbox-page>#inbox-status{margin:-14px 0 14px 46px}
 #inbox-page>#inbox-status:empty{display:none}
 #inbox-page .inbox-controls{margin:0 0 14px;padding:0}
 #inbox-page .inbox-layout{min-height:0}
@@ -128,5 +126,27 @@
 .inbox-quote-reply{display:inline-flex;align-items:center;margin-left:8px;padding:1px 8px;border:1px solid transparent;border-radius:999px;background:transparent;color:#9ccaff;font-size:11px;cursor:pointer;opacity:0;transition:opacity .12s}
 .inbox-body li:hover>.inbox-quote-reply,.inbox-quote-reply:focus-visible{opacity:1;border-color:#4c8cdb44}
 @media(max-width:1180px){.inbox-doc:has(.inbox-outline){grid-template-columns:minmax(0,1fr)}.inbox-outline{display:none}#inbox-detail:has(.inbox-outline)>*{max-width:680px}}
-@media(max-width:1000px){#inbox-page{overflow:auto;padding:16px}.inbox-quote-reply{opacity:1}}
-
+@media(max-width:1000px){#inbox-page{overflow:auto}.inbox-quote-reply{opacity:1}}
+/* One header for Automations, Inbox and Skills, so switching tabs keeps the title and its icon in the same place. */
+.page-back{display:block;width:max-content;margin:0 0 10px;padding:0;border:0;background:none;box-shadow:none;color:#9ebded;font:inherit;font-size:12px;cursor:pointer}
+.page-back:hover{color:#cfe0f7}
+.page-back:focus-visible{outline:2px solid #4c8cdb;outline-offset:3px;border-radius:4px}
+.special-heading.page-head{align-items:center;margin:0 0 6px}
+.page-title{display:flex;align-items:center;gap:12px;min-width:0}
+.page-head .page-title h1{margin:0;font-size:24px;font-weight:600;letter-spacing:-.5px;line-height:1.2}
+.page-head .special-actions{margin:0}
+.page-tile{flex:none;display:grid;place-items:center;width:34px;height:34px;border:1px solid;border-radius:10px}
+.page-tile svg{width:17px;height:17px}
+.page-tile[data-tint=automations]{border-color:#b7a4e84d;background:#b7a4e81f;color:#c4b5f0}
+.page-tile[data-tint=inbox]{border-color:#3987e54d;background:#3987e51f;color:#9cc2f2}
+.page-tile[data-tint=skills]{border-color:#7fc6a84d;background:#7fc6a81f;color:#8fd3c0}
+.page-sum{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 20px;padding:0 0 0 46px;font-size:12.5px;color:var(--ink-muted)}
+.page-sum:empty{display:none}
+.page-sum b{font-weight:600;color:var(--ink-1)}
+.page-sum .problem b{color:#f0b9b7}
+@media(max-width:760px){
+  #inbox-page,#skills-page{padding:18px 16px}
+  .special-heading.page-head{flex-wrap:wrap}
+  .page-sum{margin-top:12px;padding-left:0}
+  #inbox-page>#inbox-status{margin:-8px 0 14px}
+}

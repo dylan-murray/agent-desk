@@ -18,7 +18,7 @@ const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
  await page.goto(APP,{waitUntil:'domcontentloaded'});await page.locator('#open-skills').click();
  await page.waitForFunction(()=>document.querySelectorAll('.skill-item').length===3);
  // The page says how far from agnostic the library is and offers the fix.
- assert.equal(await page.locator('#skills-status').innerText(),'3 skills on this machine · 3 gaps across 5 agents');
+ assert.deepEqual(await page.locator('#skills-status > span').allTextContents(),['3 skills on this machine','3 gaps across 5 agents']);
  assert.equal(await page.locator('#skills-sync').isVisible(),true);
  const first=page.locator('.skill-item').first();
  assert.deepEqual(await first.locator('.skill-source').allInnerTexts(),['Codex','Codex · Personal','Claude','Claude · Personal','Grok']);
@@ -37,7 +37,7 @@ const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
  await page.locator('#skills-sync').click();
  await page.waitForFunction(()=>document.getElementById('skills-sync').hidden);
  assert.equal(syncs.length,1);assert.equal(syncs[0],'fixture','the sync ran without terminal authentication');
- assert.equal(await page.locator('#skills-status').innerText(),'3 skills on this machine · every one available to all 5 agents');
+ assert.deepEqual(await page.locator('#skills-status > span').allTextContents(),['3 skills on this machine','available to all 5 agents']);
  assert.match(await page.locator('#skill-location').innerText(),/\/skills\/example-planner\/SKILL\.md/);
  assert.equal(await page.locator('.skill-source.off').count(),0);
  assert.equal(await page.locator('#skill-availability .skill-harness.on').count(),5,'the open skill did not refresh');

@@ -163,12 +163,6 @@
 
 /* The list: one row per automation or workflow, opening in place to its steps and recent runs. */
 #workflows-page{background-image:radial-gradient(640px 180px at 0 0,#b7a4e81c,transparent 70%);background-repeat:no-repeat}
-#workflows-page .auto-head{align-items:center;margin-bottom:6px}
-.auto-title{display:flex;align-items:center;gap:12px;min-width:0}
-#workflows-page .auto-title h1{margin:0;font-size:24px;letter-spacing:-.5px}
-.auto-bolt{flex:none;display:grid;place-items:center;width:34px;height:34px;border:1px solid #b7a4e84d;border-radius:10px;background:#b7a4e81f;color:#c4b5f0}
-.auto-bolt svg{width:17px;height:17px}
-.auto-counts{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0 0 20px;padding:0 0 0 46px;font-size:12.5px;color:var(--ink-muted)}
 .auto-search{display:flex;align-items:center;gap:10px;height:44px;padding:0 18px;border:1px solid var(--border);border-bottom-color:#ffffff14;border-radius:12px 12px 0 0;background:#141416;cursor:text}
 .auto-search[hidden]{display:none}
 .auto-search:focus-within{background:#16181d;border-color:#3a5f8f;border-bottom-color:#3a5f8f80}
@@ -182,9 +176,6 @@
 .auto-usual{font-size:11px;line-height:1.35;color:var(--ink-muted);white-space:nowrap}
 .auto-usual.slow{color:#f0b9b7}
 .auto-run-took.long,.run-when.long{color:#f0b9b7}
-.auto-counts:empty{display:none}
-.auto-counts b{font-weight:600;color:var(--ink-1)}
-.auto-counts .problem b{color:#f0b9b7}
 .auto-table{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;background:#121214}
 .auto-table:not(.with-search)>:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
 .auto-table>:last-child{border-bottom:0;border-bottom-left-radius:11px;border-bottom-right-radius:11px}
@@ -288,8 +279,7 @@
 @media(max-width:1250px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 170px 120px 96px 36px;gap:14px}.auto-tr>.c-name{margin-left:0}.auto-tr>.auto-strip{display:none}}
 @media(max-width:1000px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 160px 96px 36px}.auto-tr>.c-next{display:none}}
 @media(max-width:760px){
-  .auto-head{flex-wrap:wrap}
-  .auto-counts{margin-top:12px;padding-left:0}.auto-search kbd{display:none}
+  .auto-search kbd{display:none}
   .auto-tr{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"tile name sw" ". sched act";gap:8px 12px;padding:12px 6px 12px 8px}
   .auto-tr>.auto-tile{grid-area:tile;align-self:start}.auto-tr>.c-name{grid-area:name;margin-left:0}.auto-tr>.c-sw{grid-area:sw;align-self:start;margin-top:2px}
   .auto-tr>.c-sched{grid-area:sched;align-self:center}.auto-tr>.c-act{grid-area:act}.auto-tr>.c-next,.auto-tr>.auto-strip,.auto-tr .auto-more{display:none}
