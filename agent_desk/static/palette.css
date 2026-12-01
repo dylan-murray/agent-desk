@@ -58,9 +58,8 @@ body{background:var(--page);background-image:radial-gradient(1000px 520px at 12%
 
 /* Soft navigation accents share the blue/lavender brand palette. */
 .top-actions #open-sessions{--nav-accent:#8fd0b4}
-#open-special-agents{--nav-accent:#b7a4e8}
 .top-actions #open-inbox{--nav-accent:#9ccaff}
-.top-actions #open-workflows{--nav-accent:#9fc3d9}
+.top-actions #open-workflows{--nav-accent:#b7a4e8}
 .top-actions #open-tools{--nav-accent:#a9b4ef}
 .top-actions #open-skills{--nav-accent:#b9abe3}
 

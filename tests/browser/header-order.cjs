@@ -3,7 +3,7 @@
 // at the narrow layouts, and the connection status must survive every page.
 const {chromium}=require('playwright');const assert=require('node:assert/strict');
 const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
-const IDS=['open-sessions','open-special-agents','open-inbox','open-workflows','open-skills','app-fullscreen','completion-sound','open-settings','mode-title'];
+const IDS=['open-sessions','open-workflows','open-inbox','open-skills','app-fullscreen','completion-sound','open-settings','mode-title'];
 const PAGES=['agents','special-agents','inbox','workflows','skills','settings'];
 const agent=id=>({id,terminal_id:id,name:'Header fixture '+id.slice(-1),cwd:'/tmp',harness:'codex',status:'unknown',
   source:'terminal',task:'Interactive terminal',project:'fixture',events:[],question:null,exit_code:null,updated:Date.now()/1000});

@@ -183,7 +183,7 @@ class WorkflowRuntime:
             db.execute('BEGIN IMMEDIATE')
             ids={c['id'] for c in (json.loads(r[0]) for r in db.execute('SELECT payload FROM configs')) if c.get('kind')=='automation' and c.get('role_id')==role_id}
             if any(db.execute("SELECT 1 FROM executions WHERE config_id=? AND state IN ('queued','starting','running','ready')",(i,)).fetchone() for i in ids):
-                raise ValueError('Run & Schedule is running this automation. Stop that run or wait for it to finish before deleting.')
+                raise ValueError('A workflow is running this automation. Stop that run or wait for it to finish before deleting.')
             removed,trimmed=[],[]
             for row in db.execute('SELECT id,payload FROM workflows').fetchall():
                 workflow=json.loads(row['payload']);kept=[n for n in workflow['nodes'] if n['config_id'] not in ids]
@@ -240,7 +240,7 @@ class WorkflowRuntime:
             # A configuration may have been deleted after validation, before this transaction.
             for node in normalized:
                 if not db.execute('SELECT 1 FROM configs WHERE id=?',(node['config_id'],)).fetchone():
-                    raise ValueError('A launch configuration was deleted. Refresh and choose its replacement.')
+                    raise ValueError('A workflow step was deleted. Refresh and choose its replacement.')
             if trigger=='event' and not db.execute('SELECT 1 FROM event_sources WHERE id=?',(item['event']['source_id'],)).fetchone():raise ValueError('Event source not found')
             self.events.discard(db,'workflow_id',item['id'],'Rule edited; waiting events discarded')
             db.execute('INSERT INTO workflows VALUES (?,?,?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload,next_due=excluded.next_due',(item['id'],json.dumps(item),due if item['enabled'] else None))

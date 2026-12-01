@@ -86,7 +86,7 @@ async function refresh(){try{const r=await fetch('/api/agents');if(!r.ok)throw E
 // the same order as .top-actions in index.html, applied on every page switch. Sessions is a destination like the others and
 // is the active chip on the Agents page, so the cluster is one width everywhere without an
 // invisible reserved slot opening a hole beside it.
-const headerDestinations={'open-sessions':'agents','open-special-agents':'special-agents','open-inbox':'inbox','open-workflows':'workflows','open-skills':'skills','open-settings':'settings'};
+const headerDestinations={'open-sessions':'agents','open-workflows':'workflows','open-inbox':'inbox','open-skills':'skills','open-settings':'settings'};
 // The destinations are one segmented control and a single
 // neutral thumb slides to the current one. It is measured from the active button, so it
 // follows label, badge and wrap changes; with no destination active it is hidden.
@@ -98,11 +98,12 @@ function placeHeaderThumb(){
   thumb.style.transform=`translate(${on.offsetLeft}px,${on.offsetTop}px)`;
 }
 function switchPage(page){
+  if(page==='special-agents')page='workflows';
   if(page!=='coordinator'&&new URLSearchParams(location.search).get('view')==='coordinator')history.replaceState({},'',location.pathname);
   document.body.classList.toggle('skills-open',page==='skills');
-  ['agents','skills','special-agents','inbox','workflows','settings'].forEach(name=>$('#'+name+'-page').classList.toggle('hidden',name!==page));
+  ['agents','skills','inbox','workflows','settings'].forEach(name=>$('#'+name+'-page').classList.toggle('hidden',name!==page));
   if($('#dev-menu'))$('#dev-menu').open=false;
-  $('#breadcrumb').textContent=page==='coordinator'?'Coordinator':page==='workflows'?'Run & Schedule':page==='inbox'?'Inbox':page==='special-agents'?'Automations':page==='agents'?'Agents':page==='skills'?'Skills':'Settings';
+  $('#breadcrumb').textContent=page==='coordinator'?'Coordinator':page==='workflows'?'Automations':page==='inbox'?'Inbox':page==='agents'?'Agents':page==='skills'?'Skills':'Settings';
   for(const [id,owner] of Object.entries(headerDestinations))$('#'+id).classList.toggle('active',page===owner);
   placeHeaderThumb();
   dispatchEvent(new Event('annotate-anything:route'));

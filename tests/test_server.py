@@ -266,6 +266,11 @@ class HTTPTests(unittest.TestCase):
             self.assertEqual(headers['Cross-Origin-Resource-Policy'], 'same-origin')
             self.assertEqual(headers['X-Content-Type-Options'], 'nosniff')
 
+    def test_page_scripts_are_revalidated_so_an_update_shows_up_on_reload(self):
+        for path in ('/workflows.js', '/workflows.css', '/'):
+            self.assertEqual(self.fetch(path)[1]['Cache-Control'], 'no-cache')
+        self.assertNotEqual(self.fetch('/api/nope')[1]['Cache-Control'], 'no-cache')
+
     def test_requests_started_by_another_site_or_port_are_refused(self):
         token = {'X-Agent-Desk-Terminal': server.TERMINAL_TOKEN}
         foreign = (

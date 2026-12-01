@@ -50,9 +50,7 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
   assert.match(await page.locator('[data-agent-id="terminal-ui"] .session-name').textContent(),/Event triggers/);
   assert.equal(await page.locator('#event-sources').isVisible(),false);
   assert.equal(await page.locator('#open-event-sources').isVisible(),true);
-  const trash=page.locator('.config-delete').first();assert.equal(await trash.getAttribute('aria-label'),'Delete');
-  assert.equal(await trash.locator('svg').count(),1);assert.ok((await trash.boundingBox()).width<=32);
-  await trash.hover();await capture(page,'after-workflows');
+  await capture(page,'after-workflows');
   await page.locator('#open-event-sources').click();await page.locator('[data-source-id="source-slack"]').waitFor();
   await capture(page,'after-sources');
   await page.setViewportSize({width:390,height:844});await capture(page,'after-sources-narrow');
@@ -62,7 +60,7 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
   await page.keyboard.press('Escape');assert.equal(await page.locator('#event-sources-dialog').evaluate(d=>d.open),true);
   await page.locator('.event-manager-close').click();
   await page.setViewportSize({width:1440,height:1000});
-  await page.locator('#new-workflow').click();await page.locator('#schedule-trigger').selectOption('event');
+  await page.locator('#new-workflow').click();await page.locator('#schedule-trigger-seg [data-trigger="event"]').click();
   await page.locator('#schedule-event-source option').first().waitFor({state:'attached'});
   await page.locator('#schedule-event-field').fill('event.type');await page.locator('#schedule-event-value').fill('message');
   await page.locator('#manage-event-sources').click();await page.locator('.event-manager-close').click();
@@ -75,6 +73,6 @@ const capture=(page,name)=>page.screenshot({path:path.join(evidence,'2026-09-17-
   await page.waitForFunction(()=>document.getElementById('event-bus-status').textContent.includes('Restart Agent Desk'));
   assert.equal(await page.locator('#new-event-source').isEnabled(),false);
   assert.deepEqual(otherWrites,[]);assert.deepEqual(errors,[]);
-  console.log('PASS: event source manager placement and draft retention, annotations inside its dialog, trash control, an event bus the backend does not support, desktop/narrow layouts; mocked APIs only.');
+  console.log('PASS: event source manager placement and draft retention, annotations inside its dialog, an event bus the backend does not support, desktop/narrow layouts; mocked APIs only.');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1)});

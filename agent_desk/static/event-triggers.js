@@ -3,18 +3,26 @@
   const node=(tag,text='',cls='')=>{const n=document.createElement(tag);n.textContent=text;n.className=cls;return n;};
   let state={sources:[],events:[]},editing=null,saving=false,loading=null;
   const kinds={webhook:'Webhook',file:'File',directory:'Directory',pr:'GitHub PR',url:'URL'};
+  const svg=d=>`<svg viewBox="0 0 16 16" aria-hidden="true">${d}</svg>`;
+  const KIND_ICONS={webhook:svg('<path d="M6 6.5a2.5 2.5 0 1 1 4.3 1.7L8 12M4 11a2.5 2.5 0 1 0 2.4 3.2H11M12 11a2.5 2.5 0 1 0-1.4-4.6"/>'),file:svg('<path d="M4 2.5h5l3 3v8H4z M9 2.5v3h3"/>'),directory:svg('<path d="M2.5 4.5h4l1.5 1.5h5.5v7h-11z"/>'),url:svg('<circle cx="8" cy="8" r="5.5"/><path d="M2.5 8h11M8 2.5c2 2 2 9 0 11M8 2.5c-2 2-2 9 0 11"/>'),pr:svg('<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/><path d="M4.5 5.5v5M11.5 10.5V7a2 2 0 0 0-2-2H8"/>')};
+  const WORKFLOW_ICON=svg('<rect x="2" y="2.5" width="4.5" height="3.5" rx="1"/><rect x="9.5" y="10" width="4.5" height="3.5" rx="1"/><path d="M4.25 6v2.5a1.5 1.5 0 0 0 1.5 1.5H9.5"/>');
+  const ago=t=>typeof deskSince==='function'?deskSince(t):date(t);
+  const clock=t=>{const at=new Date(t*1000),today=new Date().toDateString()===at.toDateString();return (today?'':at.toLocaleDateString([],{month:'short',day:'numeric'})+' ')+at.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};
   const date=value=>value?new Date(value*1000).toLocaleString():'Never';
-  const manager=node('dialog','','event-manager');manager.id='event-sources-dialog';manager.setAttribute('aria-labelledby','event-sources-title');
+  // Event sources is a page in the Automations tab, opened like an automation's page and closed with ← Automations.
+  const manager=node('dialog','','auto-edit-page event-page');manager.id='event-sources-dialog';manager.setAttribute('aria-labelledby','event-sources-title');
+  let openSource=null;
   const entry=node('button','Event sources','button');entry.id='open-event-sources';entry.type='button';
   document.querySelector('#workflows-page > .special-heading > .special-actions').prepend(entry);
-  function openSources(){manager.showModal();refresh();}
+  function openSources(){window.openEditPage?window.openEditPage(manager):manager.showModal();refresh();}
   entry.onclick=openSources;
   const panel=node('section','','event-panel');panel.id='event-sources';panel.setAttribute('aria-label','Event sources');
-  panel.innerHTML=`<div class="event-manager-heading"><div><h2 id="event-sources-title">Event sources</h2><p class="muted">Connect a signal, then use it in a workflow.</p></div><button type="button" class="event-manager-close" aria-label="Close event sources">×</button></div>
-    <div class="event-manager-toolbar"><p id="event-bus-status" class="muted" role="status">Loading sources…</p><button id="new-event-source" class="button" disabled>＋ Source</button></div><div id="event-source-list"></div>
-    <details class="event-policy"><summary>Queue, sleep &amp; delivery policy</summary><p id="event-policy-text"></p><p>Source event IDs are remembered permanently. Unmatched events are recorded without running anything; enabling a rule does not replay them. URL and PR sources check every three minutes while enabled. File sources check every five seconds.</p></details>
-    <details class="event-deliveries"><summary>Recent events <span id="event-count"></span></summary><div id="event-delivery-list"></div></details>`;
-  manager.append(panel);document.body.append(manager);panel.querySelector('.event-manager-close').onclick=()=>manager.close();
+  panel.innerHTML=`<button type="button" class="text-button auto-back edit-back event-manager-close">← Automations</button><span class="edit-dirty" hidden></span>
+    <div class="edit-head event-page-head"><span class="auto-tile event-tile" aria-hidden="true">${KIND_ICONS.webhook}</span><div class="edit-title"><h2 id="event-sources-title">Event sources</h2></div><div class="dialog-actions"><button id="new-event-source" class="button primary" type="button" disabled>＋ Source</button></div></div>
+    <p id="event-bus-status" class="auto-counts event-counts" role="status">Loading sources…</p>
+    <div id="event-source-list" class="event-list"></div>
+    <details class="event-policy"><summary>How delivery works</summary><p id="event-policy-text"></p><p>Source event IDs are remembered permanently. Unmatched events are recorded without running anything; enabling a rule does not replay them. URL and PR sources check every three minutes while enabled. File sources check every five seconds.</p></details>`;
+  manager.append(panel);document.body.append(manager);
   const dialog=node('dialog','','event-source-dialog');dialog.id='event-source-dialog';dialog.setAttribute('aria-labelledby','event-source-title');
   dialog.innerHTML=`<form id="event-source-form"><h2 id="event-source-title">New event source</h2>
     <label>Name<input id="event-source-name" required maxlength="100" placeholder="Slack triage"></label>
@@ -53,26 +61,91 @@
   $('event-example-copy').onclick=async()=>{try{await copyText($('event-webhook-example').textContent);toast('curl example copied');}catch{toast('Select the example to copy it.');}};
   $('event-token-copy').onclick=async()=>{try{await copyText($('event-webhook-token').value);toast('Token copied');}catch{toast('Select the token field to copy it.');}};
   function confirmation(title,detail,label,fn){$('event-confirm-title').textContent=title;$('event-confirm-detail').textContent=detail;confirm.querySelector('[role=alert]').textContent='';const b=$('event-confirm-action');b.textContent=label;b.onclick=async()=>{b.disabled=true;try{await fn();confirm.close();}catch(e){confirm.querySelector('[role=alert]').textContent=e.message;}finally{b.disabled=false;}};confirm.showModal();}
+  const flows=()=>window.automationWorkflowData?.()||{workflows:[],flows:[]};
+  // What an event led to: a run that went fine or failed, one still going, or nothing.
+  function outcome(event){
+    if(event.state==='pending')return 'wait';
+    if(event.state!=='dispatched')return 'miss';
+    const flow=flows().flows.find(f=>f.id===event.flow_id);
+    return !flow||['queued','starting','running'].includes(flow.state)?'wait':['failed','blocked','interrupted','cancelled'].includes(flow.state)?'bad':'ok';
+  }
+  const usedBy=source=>flows().workflows.filter(w=>w.trigger==='event'&&w.event?.source_id===source.id);
+  const ruleText=w=>{const p=w.event?.predicate;if(!p)return 'on any event';return p.op==='exists'?`when ${p.field} exists`:`when ${p.field} ${p.op==='contains'?'contains':'equals'} “${typeof p.value==='string'?p.value:JSON.stringify(p.value)}”`;};
+  function chart(events){
+    const now=Date.now()/1000,hours=Array.from({length:24},()=>({ok:0,bad:0,miss:0,wait:0}));
+    for(const e of events){const h=23-Math.floor((now-e.created)/3600);if(h>=0&&h<24)hours[h][outcome(e)]++;}
+    const W=480,H=46,bw=8,step=W/24,max=Math.max(1,...hours.map(h=>h.ok+h.bad+h.miss+h.wait));
+    const colors={ok:'#7fc6a8',bad:'#e6aaa8',wait:'#d9c48a',miss:'#6b6f78'},used=new Set();
+    const bars=hours.map((h,i)=>{const n=h.ok+h.bad+h.miss+h.wait,x=i*step+(step-bw)/2;if(!n)return `<circle cx="${x+bw/2}" cy="${H-1.5}" r="1.5" fill="#ffffff1f"/>`;
+      const total=Math.max(6,n/max*(H-6));let y=H;const parts=[];for(const k of ['ok','bad','wait','miss']){if(!h[k])continue;used.add(k);const sh=h[k]/n*total;y-=sh;parts.push(`<rect x="${x}" y="${y}" width="${bw}" height="${sh}" fill="${colors[k]}"/>`);}
+      return `<g clip-path="url(#event-bar-${i})"><clipPath id="event-bar-${i}"><rect x="${x}" y="${H-total}" width="${bw}" height="${total}" rx="3"/></clipPath>${parts.join('')}<title>${23-i?(23-i)+'h ago':'This hour'}: ${n} event${n>1?'s':''}</title></g>`;}).join('');
+    const labels={ok:'Ran fine',bad:'Failed',wait:'Waiting or running',miss:'Nothing ran'};
+    const legend=['ok','bad','wait','miss'].filter(k=>used.has(k)||k==='ok'||k==='miss').map(k=>`<span><i style="background:${colors[k]}"></i>${labels[k]}</span>`).join('');
+    return `<div class="event-chart"><div class="event-legend">${legend}</div><svg viewBox="0 0 ${W} ${H+1}" role="img" aria-label="Events per hour over the last 24 hours"><line x1="0" x2="${W}" y1="${H+.5}" y2="${H+.5}" stroke="#ffffff14"/>${bars}</svg><div class="event-axis"><span>24h ago</span><span>12h ago</span><span>now</span></div></div>`;
+  }
+  function eventRows(source,events){
+    const box=node('div','','event-rows');
+    if(!events.length){box.append(node('p','No events yet.','event-none'));return box;}
+    for(const event of events.slice(0,8)){
+      const kind=outcome(event),row=node('div','','event-delivery');row.dataset.outcome=kind;
+      const dot=node('i','','event-dot');const when=node('span',clock(event.created),'event-when');when.title=date(event.created);
+      const what=node('span','','event-what');what.append(node('code',event.event_id),document.createTextNode(['dispatched','ignored'].includes(event.state)?'':event.detail));what.title=event.detail;
+      const result=node('span','','event-result');
+      if(event.flow_id){const workflow=flows().workflows.find(w=>w.id===event.workflow_id);result.append(document.createTextNode((kind==='bad'?'✕ ':kind==='ok'?'✓ ':'… ')+(workflow?.name||'Workflow')+' '));
+        result.append(action('View run',()=>{manager.close();return window.showEventRun?.(event.flow_id);}));}
+      else result.append(document.createTextNode(event.state==='ignored'?'No rule matched':event.state==='pending'?'Waiting':'—'));
+      row.append(dot,when,what,result);box.append(row);
+    }
+    return box;
+  }
+  let renderSignature='';
   function render(){
-    $('event-bus-status').dataset.state='ready';
-    $('event-bus-status').textContent=`${state.queued||0} / ${state.capacity||256} events waiting · one run per configuration`;
+    const signature=JSON.stringify([state,openSource,flows().workflows.map(w=>[w.id,w.name,w.trigger,w.event]),flows().flows.slice(0,100).map(f=>[f.id,f.state]),Math.floor(Date.now()/60000)]);
+    if(signature===renderSignature)return;renderSignature=signature;
+    const status=$('event-bus-status');status.dataset.state='ready';
+    const errors=state.sources.filter(s=>s.last_error).length,paused=state.sources.filter(s=>!s.enabled).length,today=state.events.filter(e=>Date.now()/1000-e.created<86400).length;
+    status.replaceChildren();const part=(value,text,cls='')=>{const span=node('span','',cls);span.append(node('b',String(value)),' '+text);status.append(span);};
+    part(state.sources.length,state.sources.length===1?'source':'sources');if(errors)part(errors,'with an error','problem');if(paused)part(paused,'paused');part(today,today===1?'event today':'events today');
+    const queue=node('span','queue ');queue.append(node('b',`${state.queued||0} / ${state.capacity||256}`));status.append(queue);
     $('event-policy-text').textContent=state.policy||'Event sources require the updated backend.';
-    const list=$('event-source-list');list.replaceChildren();
+    const list=$('event-source-list'),focused=document.activeElement?.closest?.('.event-source-row')?.dataset.sourceId;list.replaceChildren();
+    if(openSource&&!state.sources.some(s=>s.id===openSource))openSource=null;
     for(const source of state.sources){
-      const row=node('article','','event-source-row');row.dataset.sourceId=source.id;
-      const identity=node('div','','event-source-identity'),title=node('h3',source.name),badge=node('span',source.enabled?'Enabled':'Paused','event-source-state');badge.dataset.enabled=String(source.enabled);
-      identity.append(title,badge,node('p',[kinds[source.kind],source.settings.path||source.settings.url].filter(Boolean).join(' · '),'muted'));
-      const health=node('dl','','event-source-health');health.append(node('dt','Last seen'),node('dd',date(source.last_seen)),node('dt','Last error'),node('dd',source.last_error||'None',source.last_error?'event-source-error':''));
-      const actions=node('div','','event-source-actions');actions.append(action(source.enabled?'Pause':'Enable',()=>request('toggle-source',{id:source.id,enabled:!source.enabled})),action('Edit',()=>edit(source)));
-      if(source.kind==='webhook')actions.append(action('New token',()=>confirmation('Replace source token?',`The adapter for ${source.name} will need the new token.`,'Replace token',async()=>{const result=await request('rotate-token',{id:source.id});confirm.close();showToken(result);} )));
-      actions.append(action('Delete',()=>confirmation('Delete event source?',`Delete ${source.name}. Remove rules using it first. Past event receipts and runs stay available.`,'Delete source',()=>request('delete-source',{id:source.id}))));
-      row.append(identity,health,actions);list.append(row);
+      const open=openSource===source.id,events=state.events.filter(e=>e.source_id===source.id),used=usedBy(source);
+      const row=node('article','','event-source-row'+(open?' open':''));row.dataset.sourceId=source.id;
+      const head=node('div','','event-source-head');head.tabIndex=0;head.setAttribute('role','button');head.setAttribute('aria-expanded',String(open));head.setAttribute('aria-label',source.name+', '+(source.enabled?'listening':'paused')+', '+(open?'hide':'show')+' its events');
+      const toggle=()=>{openSource=open?null:source.id;renderSignature='';render();$('event-source-list').querySelector(`[data-source-id="${CSS.escape(source.id)}"] .event-source-head`)?.focus();};
+      head.onclick=event=>{if(event.target.closest('button'))return;toggle();};head.onkeydown=event=>{if(event.target===head&&(event.key==='Enter'||event.key===' ')){event.preventDefault();toggle();}};
+      const tile=node('span','','auto-tile event-tile'+(source.enabled?'':' off'));tile.innerHTML=KIND_ICONS[source.kind]||KIND_ICONS.webhook;tile.title=kinds[source.kind];
+      const main=node('div','','event-source-identity'),title=node('div','','event-source-title');title.append(node('h3',source.name));
+      if(source.last_error){const b=node('span','Error','auto-badge');b.dataset.tone='problem';title.append(b);}else if(!source.enabled)title.append(node('span','Paused','event-source-state'));
+      const last=events[0];
+      main.append(title,node('p',[kinds[source.kind],source.settings.path||source.settings.url||(source.kind==='webhook'?'local adapter with a token':'')].filter(Boolean).join(' · '),'event-source-where'),
+        node('p',source.last_error?source.last_error:last?`Last event ${ago(last.created)} · ${events.filter(e=>Date.now()/1000-e.created<86400).length} today`:source.last_seen?'Last seen '+ago(source.last_seen):'No events yet','event-source-last'+(source.last_error?' event-source-error':'')));
+      const users=node('div','','event-source-users');
+      if(used.length){users.append(node('strong',used[0].name+(used.length>1?` +${used.length-1}`:'')),node('span',ruleText(used[0])));}else users.append(node('span','Not used by any workflow'));
+      const listening=node('span',source.enabled?'Listening':'Paused','event-source-listening');
+      const sw=document.createElement('button');sw.type='button';sw.className='auto-switch';sw.setAttribute('role','switch');sw.setAttribute('aria-checked',String(source.enabled));sw.setAttribute('aria-label','Listening: '+source.name);
+      sw.onclick=async()=>{sw.disabled=true;try{await request('toggle-source',{id:source.id,enabled:!source.enabled});}catch(e){toast(e.message);sw.disabled=false;}};
+      head.append(tile,main,users,listening,sw);row.append(head);
+      if(open){
+        const body=node('div','','event-source-body'),left=node('div','','event-source-events'),right=node('div','','event-source-side');
+        left.append(node('h4','Recent events','auto-panel-label'));left.innerHTML+=chart(events);left.append(eventRows(source,events));
+        if(source.kind==='webhook'){right.append(node('h4','Connection','auto-panel-label'),node('p','Post JSON to its URL with its bearer token. Agent Desk keeps only a hash of the token, so a new one is shown once when you make it.','event-help'));
+          const links=node('div','','event-links');links.append(action('New token',()=>confirmation('Replace source token?',`The adapter for ${source.name} will need the new token.`,'Replace token',async()=>{const result=await request('rotate-token',{id:source.id});confirm.close();showToken(result);})));right.append(links);}
+        else right.append(node('h4','Watching','auto-panel-label'),node('p',source.settings.path||source.settings.url||'','event-help event-where'));
+        right.append(node('h4','Used by','auto-panel-label'));
+        if(!used.length)right.append(node('p','Not used yet. Pick it in a workflow’s When it runs → On an event.','event-help'));
+        for(const workflow of used){const item=node('div','','event-used'),icon=node('span','','auto-tile');icon.dataset.kind='workflow';icon.innerHTML=WORKFLOW_ICON;const text=node('div','','event-used-text');text.append(node('strong',workflow.name),node('span','runs '+ruleText(workflow)));
+          const openWorkflow=action('Open',()=>window.openWorkflowEditor?.(workflow.id));openWorkflow.className='button auto-small';item.append(icon,text,openWorkflow);right.append(item);}
+        const foot=node('div','','event-source-actions');
+        for(const [label,fn,cls] of [['Edit',()=>edit(source)],[source.enabled?'Pause':'Enable',()=>request('toggle-source',{id:source.id,enabled:!source.enabled})],['Delete',()=>confirmation('Delete event source?',`Delete ${source.name}. Remove rules using it first. Past event receipts and runs stay available.`,'Delete source',()=>request('delete-source',{id:source.id})),'auto-danger']]){const b=action(label,fn);b.className='button auto-small'+(cls?' '+cls:'');foot.append(b);}
+        body.append(left,right,foot);row.append(body);
+      }
+      list.append(row);
     }
     if(!state.sources.length){const empty=node('div','','event-empty');empty.append(node('h3','Connect your first source'),node('p','Use a local webhook, a file or directory, a URL, or a pull request. Sources start paused.','muted'));list.append(empty);}
-    $('event-count').textContent=`(${state.events.length})`;
-    const deliveries=$('event-delivery-list');deliveries.replaceChildren();
-    for(const event of state.events){const row=node('div','','event-delivery');row.append(node('strong',state.sources.find(s=>s.id===event.source_id)?.name||'Deleted source'),node('code',event.event_id),node('span',event.state,'event-outcome'),node('span',event.detail,'muted'));if(event.flow_id)row.append(action('View run',()=>{manager.close();return window.showEventRun?.(event.flow_id);}));deliveries.append(row);}
-    if(!state.events.length)deliveries.append(node('p','No events received yet.','muted'));
+    if(focused)list.querySelector(`[data-source-id="${CSS.escape(focused)}"] .event-source-head`)?.focus({preventScroll:true});
   }
   function refresh(){if(loading)return loading;loading=(async()=>{try{
     const result=await terminalRequest('/api/event-bus');
@@ -80,7 +153,7 @@
     state=result;$('new-event-source').disabled=false;option.disabled=false;render();sourceOptions($('schedule-event-source').value);
   }catch(e){
     $('new-event-source').disabled=true;option.disabled=true;
-    $('event-bus-status').dataset.state='unavailable';
+    renderSignature='';$('event-bus-status').dataset.state='unavailable';
     $('event-bus-status').textContent=e.message==='Not found'?'Restart Agent Desk to connect event sources. Save active terminal sessions first.':'Event sources unavailable: '+e.message;
   }})().finally(()=>{loading=null;});return loading;}
   function sourceOptions(identity){const picker=$('schedule-event-source');picker.replaceChildren();for(const source of state.sources){const o=node('option',source.name+(source.enabled?'':' · paused'));o.value=source.id;picker.append(o);}picker.value=state.sources.some(s=>s.id===identity)?identity:state.sources[0]?.id||'';}
@@ -93,7 +166,7 @@
     // The schedule dialog opens without waiting for this, so the rule's fields are filled in
     // before the source list is fetched; filling them after it overwrote what was already typed.
     async load(rule){$('schedule-event-field').value=rule?.predicate.field||'type';$('schedule-event-op').value=rule?.predicate.op||'equals';const value=rule?.predicate.value;$('schedule-event-value').value=typeof value==='string'?JSON.stringify(value):value===undefined?'':JSON.stringify(value);$('schedule-event-op').onchange();await refresh();sourceOptions(rule?.source_id);},
-    update(){const event=$('schedule-trigger').value==='event';fields.hidden=!event;$('schedule-enabled').disabled=event;$('schedule-enabled').closest('label').hidden=event;$('schedule-timezone').closest('label').hidden=event;document.querySelector('.schedule-explainer p:last-child').hidden=event;},
+    update(){const event=$('schedule-trigger').value==='event';fields.hidden=!event;$('schedule-enabled').disabled=event;$('schedule-enabled').closest('label').hidden=event;$('schedule-timezone').closest('label').hidden=event;},
     value(){let value=$('schedule-event-value').value;const op=$('schedule-event-op').value;if(op==='equals'){try{value=JSON.parse(value);}catch{}}return {source_id:$('schedule-event-source').value,predicate:{field:$('schedule-event-field').value,op,...(op==='exists'?{}:{value})}};},
     name(id){return state.sources.find(s=>s.id===id)?.name||'source';}
   };

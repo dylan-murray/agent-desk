@@ -276,7 +276,7 @@
   setInterval(()=>{if(!demo){refreshCoordinatorEvents();refreshPullRequests();}},5000);
   refreshCoordinatorEvents();refreshPullRequests();
   const clearDialog=document.createElement('dialog');clearDialog.className='schedule-delete-dialog inbox-dismiss-dialog';clearDialog.setAttribute('aria-labelledby','inbox-clear-title');
-  clearDialog.innerHTML='<h2 id="inbox-clear-title">Clear History?</h2><p class="inbox-clear-scope"></p><p class="muted">Nothing is deleted. Run output stays in Run &amp; Schedule, coordinator results stay with their coordinator, and History can show cleared items again.</p><p class="error-banner" role="alert"></p><div class="dialog-actions"><button type="button" class="button inbox-clear-cancel">Cancel</button><button type="button" class="button danger inbox-clear-confirm">Clear history</button></div>';
+  clearDialog.innerHTML='<h2 id="inbox-clear-title">Clear History?</h2><p class="inbox-clear-scope"></p><p class="muted">Nothing is deleted. Run output stays in Automations, coordinator results stay with their coordinator, and History can show cleared items again.</p><p class="error-banner" role="alert"></p><div class="dialog-actions"><button type="button" class="button inbox-clear-cancel">Cancel</button><button type="button" class="button danger inbox-clear-confirm">Clear history</button></div>';
   document.body.append(clearDialog);
   let clearing=[];
   // Clear history is offered on every filter, not only History.
@@ -299,6 +299,7 @@
   fetch('/api/inbox/cleared').then(response=>response.ok?response.json():{keys:[]}).then(data=>{cleared=new Set(data.keys||[]);render();}).catch(()=>{});
   window.updateWorkflowInbox=data=>{workflowData=data;render();};
   window.renderWorkInbox=render;
+  window.showInboxItem=id=>{filter='all';selected=id;signature='';switchPage('inbox');render();el('inbox-list')?.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest'});};
   window.updateAutomationInbox=data=>{saved=data;render();};
   window.setInboxStatus=message=>{el('inbox-status').textContent=message;};
   el('open-inbox').onclick=()=>{switchPage('inbox');render();window.refreshAutomations?.();refreshCoordinatorEvents();refreshPullRequests();};
