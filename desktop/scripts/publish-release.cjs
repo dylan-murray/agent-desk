@@ -46,7 +46,7 @@ function publishRelease({directory, root = path.resolve(__dirname, '../..'), env
   }
   if (releases.length === 0) {
     gh(['release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--title', tag, '--generate-notes',
-      '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Ad-hoc signed; not Developer ID signed or notarized. Verify the download with the attached SHA-256 checksum.']);
+      '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.']);
   }
   // Replace both files on retry so a partial draft cannot publish a previous
   // build's image with this build's checksum. Published assets are skipped.
