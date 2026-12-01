@@ -191,6 +191,8 @@ GitHub Actions is the only place that Developer ID signs Agent Desk. No laptop h
 
 The job imports the certificate into a temporary keychain, signs the bundled runtimes and the app with the hardened runtime, notarizes and staples the app and the DMG with the API key, checks that Gatekeeper accepts them, and deletes the keychain and key file when it finishes. A missing secret, a certificate for another team, a rejected notarization (its log is printed) or a Gatekeeper refusal fails the release before anything is tagged or published. Pull-request runs and ordinary manual runs never enter the `release` environment, so they never see the secrets. To check the credentials without releasing, start the workflow manually on `main` with **Also Developer ID sign and notarize** ticked: it runs the `signed` job and keeps the signed DMG as the run's `desktop-release` artifact, but publishes nothing.
 
+Only the repository owner can approve changes to what a release is built and signed from: `.github/CODEOWNERS` assigns the workflows, `pyproject.toml` (whose version bump starts a release), the desktop packaging and signing scripts, manifests, runtime lock and entitlements to them, and the `main` ruleset requires code-owner review. The signing job imports the key as non-extractable, so build steps can sign with it but cannot copy it.
+
 Setting up or replacing the credentials:
 
 1. Make the signing key and request in a temporary folder: `openssl req -new -newkey rsa:2048 -nodes -keyout developer-id.key -out developer-id.csr -subj "/CN=Agent Desk Developer ID"`.
