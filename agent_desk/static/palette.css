@@ -263,8 +263,4 @@ body{background:var(--page);background-image:radial-gradient(1000px 520px at 12%
 .skill-tool-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:14px}.skill-tool-actions span{font-size:11px;color:var(--ink-muted)}
 #skill-tool-error:empty{display:none}#skill-tool-error{margin:12px 0 0}
 @media(max-width:760px){.skill-tool-fields{grid-template-columns:1fr}.skill-tool-panel{padding:14px}}
-#tool-builder-form label{display:block;margin:14px 0 6px;font-size:12px}#tool-builder-form input,#tool-builder-form textarea,#tool-builder-form select{display:block;width:100%}
-#tool-builder-form input,#tool-builder-form select{height:34px;padding:0 10px;border:1px solid #ffffff1c;border-radius:7px;background:#111113;color:var(--ink-1)}
-#tool-build-error:empty{display:none}
-#tool-builder-form input{font-size:13px}
 .skill-tool-fields>[hidden]{display:none}.skill-tool-fields:has(>[hidden]){grid-template-columns:190px}

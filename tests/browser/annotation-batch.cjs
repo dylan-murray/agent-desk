@@ -33,7 +33,7 @@ const APP=process.env.AGENT_DESK_TEST_URL; if(!APP||new URL(APP).port==='4310')t
   return route.fulfill({json:result});
  });
  await page.goto(APP,{waitUntil:'domcontentloaded'});await page.locator('#open-skills').click();
- const gaps=await page.evaluate(()=>{const shown=[...document.querySelectorAll('#skills-page .special-actions button')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect());return shown.slice(1).map((b,i)=>b.left-shown[i].right);});assert.ok(gaps.length>=2&&gaps.every(gap=>gap>=8),JSON.stringify(gaps));
+ const gaps=await page.evaluate(()=>{const shown=[...document.querySelectorAll('#skills-page .special-actions button')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect());return shown.slice(1).map((b,i)=>b.left-shown[i].right);});assert.ok(gaps.length>=1&&gaps.every(gap=>gap>=8),JSON.stringify(gaps));
  await page.locator('#skills-build').click();
  for(const [field,value] of Object.entries({name:'review-api',purpose:'Review API changes',trigger:'reviewing an API pull request',steps:'Check compatibility and document breaking changes.',examples:'Review a removed response field.'}))await page.locator('#skill-build-'+field).fill(value);
  await page.locator('#skill-builder-form button[type=submit]').click();await page.locator('#skill-build-install').waitFor({state:'visible'});

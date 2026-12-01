@@ -45,7 +45,6 @@ async function loadSkills(){
   if(selectedSkill)selectedSkill=installedSkills.find(skill=>skill.path===selectedSkill.path)||null;
   renderSkillStatus();renderSkillList();
   if(selectedSkill)chooseSkill(selectedSkill);else if(installedSkills.length)chooseSkill(installedSkills[0]);
-  shareBuiltTools().catch(error=>toast('Could not share a new tool with every agent: '+error.message));
 }
 $('#open-skills').onclick=async()=>{
   switchPage('skills');

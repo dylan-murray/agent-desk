@@ -1,6 +1,6 @@
 // The Tools page folds into Skills, since a running tool is always attached to an agent session.
 // Skills marks skills that have a tool,
-// launches one beside a new agent pane, and starts an agent session to build a new tool.
+// launches one beside a new agent pane, and has no Build a tool button.
 require('./check-isolated-url.cjs');
 const {chromium}=require('playwright');const withAccounts=require('./accounts-fixture.cjs');const assert=require('node:assert/strict');
 const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
@@ -76,32 +76,9 @@ const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
    assert.equal(launched.chip,'Markdown annotations · README.md');assert.equal(launched.webPanes,0);
   });
 
-  calls.length=0;
-  await page.locator('#open-skills').click();await page.click('#skills-build-tool');
-  const remembered=await page.inputValue('#tool-build-agent');
-  await page.fill('#tool-build-name','api-diff-review');await page.fill('#tool-build-purpose','Pin comments on changed endpoints.');
-  await page.click('#tool-builder-form button[type=submit]');
-  await page.waitForSelector('[data-pane-id="terminal-2"]');
-  const build=calls.find(([path])=>path==='/api/terminals/launch')[1],buildPrompt=build.argv.at(-1);
-  check('Build a tool starts an agent session in the skill library with a brief',()=>{
-   assert.equal(remembered,'claude-personal','the agent last used for tools is remembered');
-   assert.equal(build.cwd,'/home/me/.agents/skills');assert.equal(build.name,'Build tool · api-diff-review');
-   assert.match(buildPrompt,/Pin comments on changed endpoints\./);assert.match(buildPrompt,/\/home\/me\/\.agents\/skills\/api-diff-review\//);
-   assert.match(buildPrompt,/plugin\.json: \{"name":"…","description":"…","server":\{"run":"<script>\.py"/);assert.match(buildPrompt,/"target":"file\|directory\|none"/);
-   // The building agent decides what the tool opens on; the dialog does not ask.
-   assert.match(buildPrompt,/Decide from that what the tool opens on: a file, a folder or repository, or nothing at all/);
-   assert.match(buildPrompt,/readme-review skill at \/home\/me\/\.agents\/skills\/readme-review/);
-  });
-  const buildPage=await page.textContent('#breadcrumb');
-  check('the builder opens on the desk',()=>assert.equal(buildPage,'Agents'));
-
-  // The agent writes the skill into the shared folder, which only some agents read. Opening Skills shares it.
-  calls.length=0;
-  skills.push({id:'api-diff-review',name:'api-diff-review',description:'Pin comments on changed endpoints.',path:'/home/me/.agents/skills/api-diff-review/SKILL.md',content:'# api',availability:{claude:false,codex:true},portability:[]});
   await page.locator('#open-skills').click();
-  await page.waitForFunction(()=>installedSkills.find(skill=>skill.id==='api-diff-review')?.availability.claude===true);
-  await page.locator('#open-skills').click();await page.waitForTimeout(400);
-  check('a tool an agent built is shared with every agent once it appears, and only once',()=>assert.deepEqual(calls.map(([path])=>path),['/api/skills/sync']));
+  const buildTool=await page.locator('#skills-build-tool,#tool-builder').count();
+  check('Skills has no Build a tool button',()=>assert.equal(buildTool,0));
 
   await page.setViewportSize({width:390,height:844});await page.locator('#open-skills').click();
   await page.locator('.skill-item',{hasText:'readme-review'}).click();
@@ -109,6 +86,6 @@ const APP=process.env.AGENT_DESK_TEST_URL||'http://127.0.0.1:4310/';
   check('Skills with its tool launcher fits a phone',()=>assert.equal(width,390));
   check('no page errors',()=>assert.deepEqual(errors,[]));
   if(failures.length)throw Error(failures.length+' checks failed: '+failures.join(', '));
-  console.log('PASS: Skills marks tools, launches one beside a new agent with the tool docked, fails bad paths early, and starts an agent to build a tool; no Tools page');
+  console.log('PASS: Skills marks tools, launches one beside a new agent with the tool docked, fails bad paths early; no Build a tool button and no Tools page');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});
