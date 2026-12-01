@@ -39,7 +39,7 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   check('the page makes automations and workflows; no cards, panel, schedule table or launch configurations',()=>{assert.deepEqual(page1.actions.slice(-2),['＋ Workflow','＋ New automation']);assert.equal(page1.old,false);});
   await page.screenshot({path:evidence('automations-tab-01-page.png')});
   const searchHidden=await page.locator('#automation-search-box').isHidden();
-  check('a short list has no search box',()=>assert.equal(searchHidden,true));
+  check('a short list has no filter bar',()=>assert.equal(searchHidden,true));
 
   const rows=page.locator('#automation-table .auto-tr[data-key]'),detail=page.locator('#automation-detail');
   const read=()=>rows.evaluateAll(rs=>rs.map(r=>({name:r.querySelector('.auto-name strong').textContent,kind:r.querySelector('.auto-tile').title,sched:r.querySelector('.c-sched').textContent,next:r.querySelector('.c-next').innerText.replace(/\s+/g,' ').trim(),on:r.querySelector('.auto-switch').getAttribute('aria-checked'),usable:!r.querySelector('.auto-switch').disabled})));

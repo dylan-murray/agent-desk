@@ -103,6 +103,7 @@
     if(times.length<3)return null;const m=times.length>>1;return times.length%2?times[m]:(times[m-1]+times[m])/2;
   }
   const roughly=seconds=>seconds<60?Math.max(1,Math.round(seconds))+'s':seconds<3600?Math.round(seconds/60)+'m':Math.round(seconds/360)/10+'h';
+  const perRun=seconds=>'~'+roughly(seconds);
   const longerThanUsual=(item,seconds)=>!!item.typical&&seconds>Math.max(item.typical*2.5,item.typical+120);
   const needsLookAt=item=>item.tone==='problem'||item.slow;
   function withTiming(item){const run=item.kind==='automation'?item.run:item.latest;item.typical=typicalOf(item);item.slow=item.tone==='running'&&!!run&&longerThanUsual(item,Date.now()/1000-run.created);return item;}
@@ -141,7 +142,6 @@
     const run=item.kind==='automation'?item.run:item.latest;
     if(!run){add(node('span','Never run','auto-last-when'));return line;}
     const running=item.tone==='running',when=node('span',running?'Running '+roughly(Date.now()/1000-run.created):'Last run '+deskSince(run.created),'auto-last-when');when.title=date(run.created);add(when);
-    if(item.typical){const usual=node('span','usually '+roughly(item.typical),'auto-usual'+(item.slow?' slow':''));usual.title='Typical time for its last successful runs';add(node('span','·','auto-sep'),usual);}
     let action=null,text='';
     if(item.kind==='automation'){
       const report=window.automationActions.state().inbox?.find(i=>i.event_key==='run:'+run.id),live=run.terminal_id&&agents.some(a=>a.id===run.terminal_id);
@@ -195,9 +195,13 @@
     const due=(via||item.schedules).filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0],nextCell=node('div','','c-next');
     if(due){nextCell.append(node('span',until(due.next_due)),node('small',window.nextRunLabel(due.next_due)));nextCell.title=date(due.next_due);}
     else{const next=nextSummary(item.schedules);if(next.sub!==undefined){nextCell.append(node('span',next.text));if(next.sub)nextCell.append(node('small',next.sub));}else{nextCell.append(node('small',next.text));nextCell.classList.add('muted');}if(next.title)nextCell.title=next.title;}
-    const strip=node('div','','auto-strip'),runs=runsOf(item).slice(0,8).reverse();strip.title='Last 8 runs';
-    for(let i=runs.length;i<8;i++)strip.append(node('span','','auto-pip'));
-    for(const run of runs){const pip=node('span','','auto-pip');pip.dataset.tone=runTone(item,run);pip.title=(item.kind==='automation'?(window.automationActions.runStates[run.state]||[run.state])[0]:labels[run.state]||run.state)+' · '+stamp(run.created);strip.append(pip);}
+    const strip=node('div','','auto-strip'),pips=node('div','','auto-pips'),runs=runsOf(item).slice(0,8).reverse();pips.title='Last 8 runs';strip.append(pips);
+    for(let i=runs.length;i<8;i++)pips.append(node('span','','auto-pip'));
+    for(const run of runs){const pip=node('span','','auto-pip');pip.dataset.tone=runTone(item,run);pip.title=(item.kind==='automation'?(window.automationActions.runStates[run.state]||[run.state])[0]:labels[run.state]||run.state)+' · '+stamp(run.created);pips.append(pip);}
+    if(item.typical){const usual=node('small','','auto-usual'+(item.slow?' slow':'')),per=perRun(item.typical),run=item.kind==='automation'?item.run:item.latest;
+      if(item.slow){const so=roughly(Date.now()/1000-run.created);usual.append(so+' so far',document.createElement('br'),'normally '+per);usual.title=`Running for ${so}. A successful run usually takes about ${roughly(item.typical)} (the middle of its last 10).`;}
+      else{usual.textContent=per+' per run';usual.title=`A successful run usually takes about ${roughly(item.typical)} (the middle of its last 10).`;}
+      strip.append(usual);}
     const act=node('div','','c-act');act.append(...runButtons(item,'auto-run','Run'),moreMenu(item));stop(act);
     const sw=node('div','','c-sw');sw.append(rowSwitch(item.schedules,item.name));
     row.append(tile,main,sched,nextCell,strip,act,sw);return row;
@@ -292,7 +296,7 @@
       else left.append(label('Watches'),node('p',item.role.scope||'','auto-scope'));
       if(item.run?.detail){const report=node('div','','auto-report');report.append(node('span',item.run.detail));report.dataset.tone=item.tone;left.append(label(item.tone==='problem'?'Last run':'Last report'),report);}
     }
-    const runs=runsOf(item);right.append(label('Recent runs'+(item.typical?' · usually '+roughly(item.typical):'')));
+    const runs=runsOf(item);right.append(label('Recent runs'+(item.typical?' · '+perRun(item.typical)+' per run':'')));
     if(!runs.length)right.append(node('p','No runs yet.','auto-muted'));
     const list=node('div','','auto-runs');for(const run of runs.slice(0,5))list.append(runLine(item,run));right.append(list);
     const foot=node('div','','auto-drop-foot'),summary=scheduleSummary(item.schedules),due=item.schedules.filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0];
@@ -375,7 +379,7 @@
     if(menuKey&&!all.some(item=>item.key===menuKey))menuKey=null;
     if(needsLook&&!all.some(needsLookAt))needsLook=false;
     const query=$id('automation-search').value.trim().toLowerCase(),words=query.split(/\s+/).filter(Boolean);
-    $id('automation-search-box').hidden=all.length<8&&!query;
+    $id('automation-search-box').hidden=!!detailKey||all.length<8&&!query;$id('automation-table').classList.toggle('with-search',!$id('automation-search-box').hidden);
     const shown=all.filter(item=>(!needsLook||needsLookAt(item))&&words.every(word=>searchText(item).includes(word)));
     const next=JSON.stringify([query,needsLook,openKey,detailKey,menuKey,historyFilters.state,[...expandedRuns],data,window.automationActions.state(),agents.map(a=>a.id),Math.floor(Date.now()/60000)]);
     if(next===tableSignature)return;tableSignature=next;
@@ -526,7 +530,7 @@
     window.updateWorkflowInbox?.(data);
   }
   const kindLabels={app:'App',command:'Task',automation:'Agent'};
-  function markLong(cell,item,run){const seconds=(run.finished||Date.now()/1000)-run.created;if(!longerThanUsual(item,seconds))return;cell.classList.add('long');cell.title=`About ${Math.round(seconds/item.typical)}× its usual ${roughly(item.typical)}`;}
+  function markLong(cell,item,run){const seconds=(run.finished||Date.now()/1000)-run.created;if(!longerThanUsual(item,seconds))return;cell.classList.add('long');cell.title=`About ${Math.round(seconds/item.typical)}× its normal ${perRun(item.typical)} per run`;}
   const historyFilters={state:'all'};
   const expandedRuns=new Set();
   function duration(start,end){
@@ -572,7 +576,7 @@
   function renderRoleHistory(item){
     $id('history-filters').hidden=true;
     const list=$id('workflow-history');list.replaceChildren();const runs=runsOf(item);
-    $id('history-count').textContent=runs.length?`${runs.length} run${runs.length===1?'':'s'}${item.typical?' · usually '+roughly(item.typical):''}`:'';
+    $id('history-count').textContent=runs.length?`${runs.length} run${runs.length===1?'':'s'}${item.typical?' · '+perRun(item.typical)+' per run':''}`:'';
     if(!runs.length){list.append(node('p','Runs appear here once it has started. Run it now, or give it a schedule.','special-empty'));return;}
     const box=node('div','','auto-runs auto-history');for(const run of runs)box.append(runLine(item,run));list.append(box);
   }
@@ -580,7 +584,7 @@
     $id('history-filters').hidden=false;$id('history-state').value=historyFilters.state;
     const list=$id('workflow-history');list.replaceChildren();
     const flows=data.flows.filter(flow=>flow.workflow_id===item.workflow.id),matching=flows.filter(flow=>historyFilters.state==='all'||flow.state===historyFilters.state),shown=matching.slice(0,20);
-    $id('history-count').textContent=(!flows.length?'':shown.length===flows.length?`${flows.length} run${flows.length===1?'':'s'}`:`${shown.length} of ${flows.length} runs`)+(flows.length&&item.typical?' · usually '+roughly(item.typical):'');
+    $id('history-count').textContent=(!flows.length?'':shown.length===flows.length?`${flows.length} run${flows.length===1?'':'s'}`:`${shown.length} of ${flows.length} runs`)+(flows.length&&item.typical?' · '+perRun(item.typical)+' per run':'');
     if(!shown.length){list.append(node('p',flows.length?'No runs match this status.':'Runs appear here once it has started.','special-empty'));return;}
     const table=node('div','','run-table');table.setAttribute('role','table');
     const head=node('div','','run-head');head.setAttribute('role','row');

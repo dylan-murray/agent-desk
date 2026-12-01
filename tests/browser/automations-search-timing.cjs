@@ -1,4 +1,4 @@
-// A long list gets a search box; each automation and workflow shows how long it usually takes and flags a run that is taking far longer.
+// A long list gets a filter bar on top; each automation and workflow says how long a run takes under its run strip and flags a run that is taking far longer.
 require('./check-isolated-url.cjs');
 const evidence=require('./evidence.cjs');
 const {chromium}=require('playwright');const withAccounts=require('./accounts-fixture.cjs');const assert=require('node:assert/strict');
@@ -33,8 +33,8 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   const row=name=>page.locator('#automation-table .auto-tr[data-key]').filter({has:page.locator('.auto-name strong',{hasText:new RegExp('^'+name+'$')})});
 
   // Search.
-  const box=await page.locator('#automation-search-box').isVisible();
-  check('nine rows show a search box beside the counts',()=>assert.equal(box,true));
+  const box=await page.evaluate(()=>{const bar=document.getElementById('automation-search-box'),table=document.getElementById('automation-table'),b=bar.getBoundingClientRect(),t=table.getBoundingClientRect();return {shown:!!bar.offsetParent,onTop:Math.abs(b.bottom-t.top)<1&&Math.abs(b.left-t.left)<1&&Math.abs(b.width-t.width)<1,placeholder:document.getElementById('automation-search').placeholder};});
+  check('nine rows put a filter bar on top of the list, as wide as it',()=>assert.deepEqual(box,{shown:true,onTop:true,placeholder:'Filter by name, step or project'}));
   await page.locator('body').click({position:{x:700,y:20}});await page.keyboard.press('/');
   const focused=await page.evaluate(()=>document.activeElement?.id);
   check('/ jumps to the search box',()=>assert.equal(focused,'automation-search'));
@@ -55,23 +55,23 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   check('Esc clears the search',()=>assert.deepEqual(escaped,{value:'',rows:9}));
 
   // How long it usually takes.
-  const nightly={badge:await row('Nightly release check').locator('.auto-badge').textContent(),last:await row('Nightly release check').locator('.auto-last').evaluate(l=>[...l.children].filter(c=>!c.classList.contains('auto-sep')).map(c=>c.textContent))};
-  check('a run far past its usual time is flagged Running long, with how long it has run and its usual time',()=>{assert.equal(nightly.badge,'Running long');assert.deepEqual(nightly.last.slice(0,2),['Running 14m','usually 4m']);});
+  const nightly={badge:await row('Nightly release check').locator('.auto-badge').textContent(),last:await row('Nightly release check').locator('.auto-last-when').textContent(),strip:await row('Nightly release check').locator('.auto-strip .auto-usual').evaluate(u=>[u.innerText,u.classList.contains('slow')])};
+  check('a run far past its usual time is flagged Running long, and the strip says how long it has run against a normal run',()=>assert.deepEqual(nightly,{badge:'Running long',last:'Running 14m',strip:['14m so far\nnormally ~4m',true]}));
   const looks=await counts();
   check('a run that is taking too long counts as needing a look',()=>assert.match(looks,/\| 1 needs a look/));
-  const usual={release:await row('Release notes').locator('.auto-usual').textContent(),fewRuns:await row('Pre-merge check').locator('.auto-usual').count(),fewAutomation:await row('Morning triage').locator('.auto-usual').count()};
-  check('an automation shows its usual time from its finished runs, and nothing shows until there are three successful runs',()=>assert.deepEqual(usual,{release:'usually 6m',fewRuns:0,fewAutomation:0}));
+  const usual={release:await row('Release notes').locator('.auto-strip .auto-usual').textContent(),fewRuns:await row('Pre-merge check').locator('.auto-usual').count(),fewAutomation:await row('Morning triage').locator('.auto-usual').count()};
+  check('an automation shows its usual time from its finished runs, and nothing shows until there are three successful runs',()=>assert.deepEqual(usual,{release:'~6m per run',fewRuns:0,fewAutomation:0}));
   await page.locator('#automation-counts .auto-count-filter').click();await page.fill('#automation-search','release');
   const narrowed={names:await names(),counts:await counts()};
   check('search narrows the need-a-look filter instead of replacing it',()=>{assert.deepEqual(narrowed.names,['Nightly release check']);assert.match(narrowed.counts,/^1 of 9 match/);});
   await page.fill('#automation-search','');await page.locator('#automation-counts .auto-count-filter').click();
   await row('Nightly release check').click();
   const open={label:await page.locator('.auto-drop .auto-panel-label').nth(1).textContent(),long:await page.locator('.auto-drop .auto-run-took.long').evaluateAll(e=>e.map(x=>[x.textContent,x.title]))};
-  check('the opened row says its usual time and marks runs that took far longer',()=>{assert.equal(open.label,'Recent runs · usually 4m');assert.deepEqual(open.long,[['so far 14m','About 3× its usual 4m'],['11m 12s','About 3× its usual 4m']]);});
+  check('the opened row says its usual time and marks runs that took far longer',()=>{assert.equal(open.label,'Recent runs · ~4m per run');assert.deepEqual(open.long,[['so far 14m','About 3× its normal ~4m per run'],['11m 12s','About 3× its normal ~4m per run']]);});
   await page.screenshot({path:evidence('automations-search-timing-01-list.png')});
   await page.getByRole('button',{name:'More for Nightly release check'}).click();await page.locator('.auto-menu').getByRole('menuitem',{name:'Run history'}).click();
   const history={count:await page.locator('#history-count').textContent(),long:await page.locator('#workflow-history .run-when.long').allTextContents()};
-  check('Run history says its usual time and marks the long runs',()=>assert.deepEqual(history,{count:'6 runs · usually 4m',long:['so far 14m','11m 12s']}));
+  check('Run history says its usual time and marks the long runs',()=>assert.deepEqual(history,{count:'6 runs · ~4m per run',long:['so far 14m','11m 12s']}));
   await page.locator('#automation-back').click();
   const hiddenWhileEditing=await page.evaluate(()=>{document.getElementById('new-workflow').click();document.dispatchEvent(new KeyboardEvent('keydown',{key:'/',bubbles:true}));return document.activeElement?.id;});
   check('/ does nothing while an edit page is open',()=>assert.notEqual(hiddenWhileEditing,'automation-search'));
@@ -80,10 +80,10 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   await page.setViewportSize({width:390,height:844});
   const narrow=await page.evaluate(()=>{const box=document.getElementById('automation-search-box').getBoundingClientRect(),table=document.getElementById('automation-table').getBoundingClientRect();return {over:document.documentElement.scrollWidth-innerWidth,full:Math.abs(box.width-table.width)<2};});
   await page.screenshot({path:evidence('automations-search-timing-02-narrow.png')});
-  check('at 390px the search box takes the full width and nothing scrolls sideways',()=>assert.deepEqual(narrow,{over:0,full:true}));
+  check('at 390px the filter bar spans the list and nothing scrolls sideways',()=>assert.deepEqual(narrow,{over:0,full:true}));
   check('no page errors',()=>assert.deepEqual(errors,[]));
  }catch(error){failures.push(error.message);console.log('  FAIL  '+error.stack);}
  finally{await browser.close();}
  if(failures.length){console.log(`FAIL: ${failures.length} search and timing check(s)`);process.exit(1);}
- console.log('PASS: search (/, names, step names, scope, counts, no match, clear, Esc, narrows need a look, hidden on short lists), usual time from the last successful runs, Running long counted as needing a look, long runs marked in the row and Run history, 390px; mocked APIs');
+ console.log('PASS: filter bar on top of the list (/, names, step names, scope, counts, no match, clear, Esc, narrows need a look, hidden on short lists), “~6m per run” under the run strip from the last successful runs, Running long counted as needing a look, long runs marked in the row and Run history, 390px; mocked APIs');
 })();
