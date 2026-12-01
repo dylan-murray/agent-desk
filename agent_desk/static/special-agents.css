@@ -185,7 +185,7 @@
 .inbox-picked-rule{width:1px;height:16px;margin:0 4px;background:#ffffff14}
 .inbox-item{position:relative}
 #inbox-list.pickable .inbox-row{padding-left:46px}
-.inbox-pick{position:absolute;left:18px;top:14px;z-index:1;border-color:#ffffff26}
+.inbox-pick{position:absolute;left:18px;top:50%;z-index:1;border-color:#ffffff26;transform:translateY(-50%)}
 .inbox-item:hover .inbox-pick,#inbox-list.picking .inbox-pick{border-color:#ffffff4d}
 .inbox-item:hover .inbox-pick[aria-checked=true],#inbox-list .inbox-pick[aria-checked=true]{border-color:#3a79c9}
 .inbox-item.picked .inbox-row{background:#3987e512}
