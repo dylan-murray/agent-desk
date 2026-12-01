@@ -43,6 +43,7 @@ let electron, manager;
   }
   assert.equal(curl('bad-token').status,403);assert.equal(curl(token).status,202);assert.equal(curl(token).body.duplicate,true);
   const row = page.locator(`[data-source-id="${source}"]`);
+  await row.locator('.event-source-head').click();
   await row.getByRole('button',{name:'New token',exact:true}).click();await page.locator('#event-confirm-action').click();
   await page.locator('#event-token-dialog').waitFor();
   const rotated = await page.locator('#event-webhook-token').inputValue();assert.notEqual(rotated,token);
