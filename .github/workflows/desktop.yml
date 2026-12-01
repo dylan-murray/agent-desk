@@ -128,7 +128,7 @@ jobs:
     if: github.ref == 'refs/heads/main' && ((github.event_name == 'push' && needs.version.outputs.tag != '') || (github.event_name == 'workflow_dispatch' && inputs.sign))
     needs: [version, desktop]
     runs-on: macos-15
-    timeout-minutes: 60
+    timeout-minutes: 360
     environment: release
     env:
       AGENT_DESK_APPLE_SIGNING: '1'

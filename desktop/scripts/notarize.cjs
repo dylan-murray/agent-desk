@@ -7,9 +7,10 @@ function requireReleaseSigning() {
     if (!process.env[name]) throw Error(`Developer ID signing requires ${name}`);
 }
 // A zip is notarized in place of the app it holds; the ticket is then stapled to that app.
+// A team's first submissions can sit in Apple's queue for hours; later ones usually take minutes.
 function notarize(file, staple = file) {
   const key = ['--key', process.env.APPLE_API_KEY_PATH, '--key-id', process.env.APPLE_API_KEY_ID, '--issuer', process.env.APPLE_API_ISSUER_ID];
-  const result = JSON.parse(execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', file, ...key, '--wait', '--timeout', '30m', '--output-format', 'json'], {encoding: 'utf8', maxBuffer: 1 << 24}));
+  const result = JSON.parse(execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', file, ...key, '--wait', '--timeout', '150m', '--output-format', 'json'], {encoding: 'utf8', maxBuffer: 1 << 24}));
   if (result.status !== 'Accepted') {
     let log = '';
     try {log = execFileSync('/usr/bin/xcrun', ['notarytool', 'log', result.id, ...key], {encoding: 'utf8', maxBuffer: 1 << 24});} catch {}
