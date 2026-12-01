@@ -97,13 +97,22 @@
     b.onclick=async event=>{event.stopPropagation();b.disabled=true;try{await setSchedules(list,!on);}catch(e){toast(e.message);b.disabled=false;}};
     return b;
   }
+  // Typical time is the median of the last ten successful runs, so one hung run doesn't skew it.
+  function typicalOf(item){
+    const ok=item.kind==='automation'?'review':'succeeded',times=runsOf(item).filter(r=>r.state===ok&&r.finished>r.created).sort((a,b)=>b.created-a.created).slice(0,10).map(r=>r.finished-r.created).sort((a,b)=>a-b);
+    if(times.length<3)return null;const m=times.length>>1;return times.length%2?times[m]:(times[m-1]+times[m])/2;
+  }
+  const roughly=seconds=>seconds<60?Math.max(1,Math.round(seconds))+'s':seconds<3600?Math.round(seconds/60)+'m':Math.round(seconds/360)/10+'h';
+  const longerThanUsual=(item,seconds)=>!!item.typical&&seconds>Math.max(item.typical*2.5,item.typical+120);
+  const needsLookAt=item=>item.tone==='problem'||item.slow;
+  function withTiming(item){const run=item.kind==='automation'?item.run:item.latest;item.typical=typicalOf(item);item.slow=item.tone==='running'&&!!run&&longerThanUsual(item,Date.now()/1000-run.created);return item;}
   function itemsForTable(){
     const actions=window.automationActions,agentsState=actions?.state()||{roles:[],runs:[]};
     const roles=agentsState.roles.map(role=>{const run=agentsState.runs.find(r=>r.role_id===role.id),[label,tone]=actions.runStates[run?.state]||['Never run','idle'];
       const all=roleSchedules(role),own=loaded?all.filter(w=>!w.nodes||solo(w)):all;
-      return {key:'role:'+role.id,kind:'automation',role,run,label,tone,name:role.name,badge:actions.kinds[role.kind]||role.kind,schedules:own,usedIn:loaded?all.filter(w=>w.nodes&&!solo(w)):[],when:run?.created};});
+      return withTiming({key:'role:'+role.id,kind:'automation',role,run,label,tone,name:role.name,badge:actions.kinds[role.kind]||role.kind,schedules:own,usedIn:loaded?all.filter(w=>w.nodes&&!solo(w)):[],when:run?.created});});
     const flows=data.workflows.filter(w=>!solo(w)).map(workflow=>{const latest=latestFlow(workflow);
-      return {key:'wf:'+workflow.id,kind:'workflow',workflow,latest,label:latest?labels[latest.state]||latest.state:'Never run',tone:FLOW_TONES[latest?.state]||'idle',name:workflow.name,badge:'Workflow',schedules:[workflow],when:latest?.created};});
+      return withTiming({key:'wf:'+workflow.id,kind:'workflow',workflow,latest,label:latest?labels[latest.state]||latest.state:'Never run',tone:FLOW_TONES[latest?.state]||'idle',name:workflow.name,badge:'Workflow',schedules:[workflow],when:latest?.created});});
     return {roles,flows};
   }
   let openKey=null,detailKey=null,menuKey=null,needsLook=false,tableSignature='';
@@ -122,6 +131,7 @@
   const kindOf=item=>item.kind==='workflow'?'workflow':KIND_ICONS[item.role.kind]?item.role.kind:'custom';
   const stop=el=>{for(const b of el.querySelectorAll('button'))b.addEventListener('click',event=>event.stopPropagation());return el;};
   function badgeOf(item){
+    if(item.slow)return ['Running long','problem'];
     if(item.tone==='problem'||item.tone==='running')return [item.label,item.tone];
     if(item.tone==='review'&&item.kind==='automation')return ['Report ready','review'];
     return null;
@@ -130,7 +140,8 @@
     const line=node('div','','auto-last'),add=(...parts)=>line.append(...parts);
     const run=item.kind==='automation'?item.run:item.latest;
     if(!run){add(node('span','Never run','auto-last-when'));return line;}
-    const when=node('span','Last run '+deskSince(run.created),'auto-last-when');when.title=date(run.created);add(when);
+    const running=item.tone==='running',when=node('span',running?'Running '+roughly(Date.now()/1000-run.created):'Last run '+deskSince(run.created),'auto-last-when');when.title=date(run.created);add(when);
+    if(item.typical){const usual=node('span','usually '+roughly(item.typical),'auto-usual'+(item.slow?' slow':''));usual.title='Typical time for its last successful runs';add(node('span','·','auto-sep'),usual);}
     let action=null,text='';
     if(item.kind==='automation'){
       const report=window.automationActions.state().inbox?.find(i=>i.event_key==='run:'+run.id),live=run.terminal_id&&agents.some(a=>a.id===run.terminal_id);
@@ -212,7 +223,7 @@
     const order=id=>item.workflow?.nodes.findIndex(n=>n.id===id)??0;
     if(item.kind==='workflow')for(const exec of data.executions.filter(r=>r.flow_id===run.id).sort((a,b)=>order(a.node_id)-order(b.node_id))){const task=node('button',configOf(exec.config_id)?.name||exec.config_name||exec.node_id,'run-task');task.type='button';task.dataset.status=exec.state;task.title=`${labels[exec.state]||exec.state}${exec.detail?' · '+exec.detail:''} · open its output`;task.onclick=event=>{event.stopPropagation();showRun(exec);};what.append(task);}
     else if(run.detail){what.append(node('span',firstLine(run.detail),'auto-run-detail'));what.title=run.detail;}
-    const took=node('span',run.finished?duration(run.created,run.finished):'','auto-run-took');
+    const took=node('span',run.finished?duration(run.created,run.finished):runTone(item,run)==='running'?'so far '+roughly(Date.now()/1000-run.created):'','auto-run-took');markLong(took,item,run);
     const flip=()=>{if(expandedRuns.has(run.id))expandedRuns.delete(run.id);else expandedRuns.add(run.id);rerender();document.querySelector(`[aria-controls="run-detail-${CSS.escape(run.id)}"]`)?.focus();};
     row.onclick=event=>{if(event.target.closest('button,a'))return;event.stopPropagation();flip();};
     row.onkeydown=event=>{if(event.target!==row)return;if(event.key==='Enter'||event.key===' '){event.preventDefault();event.stopPropagation();flip();}};
@@ -281,7 +292,7 @@
       else left.append(label('Watches'),node('p',item.role.scope||'','auto-scope'));
       if(item.run?.detail){const report=node('div','','auto-report');report.append(node('span',item.run.detail));report.dataset.tone=item.tone;left.append(label(item.tone==='problem'?'Last run':'Last report'),report);}
     }
-    const runs=runsOf(item);right.append(label('Recent runs'));
+    const runs=runsOf(item);right.append(label('Recent runs'+(item.typical?' · usually '+roughly(item.typical):'')));
     if(!runs.length)right.append(node('p','No runs yet.','auto-muted'));
     const list=node('div','','auto-runs');for(const run of runs.slice(0,5))list.append(runLine(item,run));right.append(list);
     const foot=node('div','','auto-drop-foot'),summary=scheduleSummary(item.schedules),due=item.schedules.filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0];
@@ -341,12 +352,14 @@
     $id('automation-detail').querySelector('.auto-detail-grid').hidden=true;$id('automation-detail-dag').hidden=true;
     if(item.kind==='automation')renderRoleHistory(item);else renderHistory(item);
   }
-  function renderCounts(all){
+  const searchText=item=>[item.name,item.badge,item.kind==='workflow'?stepNames(item.workflow).join(' '):item.role.scope,item.role?.cwd,item.kind==='workflow'&&item.workflow.event?window.eventControls?.name(item.workflow.event.source_id):''].filter(Boolean).join(' ').toLowerCase();
+  function clearSearch(focus){$id('automation-search').value='';rerender();if(focus)$id('automation-search').focus();}
+  function renderCounts(all,matching=null){
     const counts=$id('automation-counts');if(!counts)return;if(!all.length){counts.replaceChildren();return;}
-    const need=all.filter(item=>item.tone==='problem').length,on=all.filter(item=>item.schedules.some(s=>s.enabled&&timed(s))).length;
+    const need=all.filter(needsLookAt).length,on=all.filter(item=>item.schedules.some(s=>s.enabled&&timed(s))).length;
     const due=all.flatMap(item=>item.schedules).filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0];
     const part=(value,text,cls)=>{const span=node('span','',cls||'');span.append(node('b',String(value)),' '+text);return span;};
-    const parts=[part(all.length,all.length===1?'automation or workflow':'automations and workflows')];
+    const parts=[matching===null?part(all.length,all.length===1?'automation or workflow':'automations and workflows'):part(matching,`of ${all.length} match`)];
     if(need){const toggle=node('button','','auto-count-filter problem');toggle.type='button';toggle.setAttribute('aria-pressed',String(needsLook));toggle.title=needsLook?'Show all of them again':'Show only the ones that need a look';
       toggle.append(node('b',String(need)),' '+(need===1?'needs a look':'need a look'));if(needsLook)toggle.append(node('span','×','auto-count-x'));
       toggle.onclick=()=>{needsLook=!needsLook;openKey=null;rerender();$id('automation-counts').querySelector('.auto-count-filter')?.focus();};parts.push(toggle);}
@@ -360,16 +373,20 @@
     if(detailKey&&!all.some(item=>item.key===detailKey))detailKey=null;
     if(openKey&&!all.some(item=>item.key===openKey))openKey=null;
     if(menuKey&&!all.some(item=>item.key===menuKey))menuKey=null;
-    if(needsLook&&!all.some(item=>item.tone==='problem'))needsLook=false;
-    const next=JSON.stringify([needsLook,openKey,detailKey,menuKey,historyFilters.state,[...expandedRuns],data,window.automationActions.state(),agents.map(a=>a.id),Math.floor(Date.now()/60000)]);
+    if(needsLook&&!all.some(needsLookAt))needsLook=false;
+    const query=$id('automation-search').value.trim().toLowerCase(),words=query.split(/\s+/).filter(Boolean);
+    $id('automation-search-box').hidden=all.length<8&&!query;
+    const shown=all.filter(item=>(!needsLook||needsLookAt(item))&&words.every(word=>searchText(item).includes(word)));
+    const next=JSON.stringify([query,needsLook,openKey,detailKey,menuKey,historyFilters.state,[...expandedRuns],data,window.automationActions.state(),agents.map(a=>a.id),Math.floor(Date.now()/60000)]);
     if(next===tableSignature)return;tableSignature=next;
     $id('workflows-page').classList.toggle('auto-detail-open',!!detailKey);$id('automation-detail').hidden=!detailKey;
-    renderCounts(all);
+    renderCounts(all,query?shown.length:null);
     if(detailKey){renderDetail(all.find(item=>item.key===detailKey));return;}
     const focused=document.activeElement?.closest?.('#automation-table .auto-tr[data-key]')?.dataset.key;
     const table=$id('automation-table');table.replaceChildren();
     if(!all.length)table.append(node('p','Nothing here yet. Make one with ＋ New automation, or chain steps together with ＋ Workflow.','auto-empty'));
-    for(const item of needsLook?all.filter(item=>item.tone==='problem'):all){table.append(tableRow(item));if(item.key===openKey)table.append(rowDrop(item));}
+    if(all.length&&!shown.length&&query){const empty=node('p','','auto-empty');empty.append(`Nothing matches “${$id('automation-search').value.trim()}”. `,link('Clear search',()=>clearSearch(true)));table.append(empty);}
+    for(const item of shown){table.append(tableRow(item));if(item.key===openKey)table.append(rowDrop(item));}
     if(focused&&!menuKey)focusRow(focused);
     fitDags();
   }
@@ -377,6 +394,10 @@
   function fitDags(){for(const dag of document.querySelectorAll('#automation-table .auto-dag')){const board=dag.querySelector('.auto-dag-board');if(!board)continue;dag.classList.remove('stacked');dag.classList.toggle('stacked',parseFloat(board.style.width)+26>dag.parentElement.clientWidth);}}
   window.addEventListener('resize',fitDags);
   window.renderAutomationTable=renderAutomationTable;
+  $id('automation-search').addEventListener('input',()=>{openKey=null;rerender();});
+  $id('automation-search').addEventListener('keydown',event=>{if(event.key!=='Escape')return;event.preventDefault();event.stopPropagation();if(event.target.value)clearSearch(true);else event.target.blur();});
+  document.addEventListener('keydown',event=>{if(event.key!=='/'||event.metaKey||event.ctrlKey||event.altKey||event.defaultPrevented)return;const box=$id('automation-search-box');
+    if(box.hidden||$id('workflows-page').classList.contains('hidden')||detailKey||editStack.length||document.querySelector('dialog:modal')||event.target.closest?.('input,textarea,select,[contenteditable=true],.xterm'))return;event.preventDefault();$id('automation-search').focus();});
   // Editing happens on a page in place of the list. A page opened from another (a schedule from its automation) stacks on it.
   const editStack=[],discardDialog=$id('edit-discard-dialog');let discarding=null;
   function markEditDirty(dialog){if(!dialog.open||dialog.dataset.dirty)return;dialog.dataset.dirty='1';dialog.querySelector('.edit-dirty').hidden=false;}
@@ -505,6 +526,7 @@
     window.updateWorkflowInbox?.(data);
   }
   const kindLabels={app:'App',command:'Task',automation:'Agent'};
+  function markLong(cell,item,run){const seconds=(run.finished||Date.now()/1000)-run.created;if(!longerThanUsual(item,seconds))return;cell.classList.add('long');cell.title=`About ${Math.round(seconds/item.typical)}× its usual ${roughly(item.typical)}`;}
   const historyFilters={state:'all'};
   const expandedRuns=new Set();
   function duration(start,end){
@@ -550,7 +572,7 @@
   function renderRoleHistory(item){
     $id('history-filters').hidden=true;
     const list=$id('workflow-history');list.replaceChildren();const runs=runsOf(item);
-    $id('history-count').textContent=runs.length?`${runs.length} run${runs.length===1?'':'s'}`:'';
+    $id('history-count').textContent=runs.length?`${runs.length} run${runs.length===1?'':'s'}${item.typical?' · usually '+roughly(item.typical):''}`:'';
     if(!runs.length){list.append(node('p','Runs appear here once it has started. Run it now, or give it a schedule.','special-empty'));return;}
     const box=node('div','','auto-runs auto-history');for(const run of runs)box.append(runLine(item,run));list.append(box);
   }
@@ -558,7 +580,7 @@
     $id('history-filters').hidden=false;$id('history-state').value=historyFilters.state;
     const list=$id('workflow-history');list.replaceChildren();
     const flows=data.flows.filter(flow=>flow.workflow_id===item.workflow.id),matching=flows.filter(flow=>historyFilters.state==='all'||flow.state===historyFilters.state),shown=matching.slice(0,20);
-    $id('history-count').textContent=!flows.length?'':shown.length===flows.length?`${flows.length} run${flows.length===1?'':'s'}`:`${shown.length} of ${flows.length} runs`;
+    $id('history-count').textContent=(!flows.length?'':shown.length===flows.length?`${flows.length} run${flows.length===1?'':'s'}`:`${shown.length} of ${flows.length} runs`)+(flows.length&&item.typical?' · usually '+roughly(item.typical):'');
     if(!shown.length){list.append(node('p',flows.length?'No runs match this status.':'Runs appear here once it has started.','special-empty'));return;}
     const table=node('div','','run-table');table.setAttribute('role','table');
     const head=node('div','','run-head');head.setAttribute('role','row');
@@ -586,7 +608,7 @@
         task.title=`${run.node_id} · ${labels[run.state]||run.state} · open its output`;
         task.onclick=()=>showRun(run);tasks.append(task);
       }
-      const took=node('div',duration(flow.created,flow.finished)||(flow.state==='running'?'so far '+deskSince(flow.created).replace(' ago',''):'—'),'run-when');
+      const took=node('div',duration(flow.created,flow.finished)||(flow.state==='running'?'so far '+deskSince(flow.created).replace(' ago',''):'—'),'run-when');markLong(took,item,flow);
       const status=node('div','','run-status');
       const state=node('span',labels[flow.state]||flow.state,'run-state');state.dataset.status=flow.state;
       status.append(state);

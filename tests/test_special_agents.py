@@ -1,6 +1,7 @@
 import json
 import os
 import shlex
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -48,6 +49,24 @@ class SpecialAgentTests(unittest.TestCase):
         self.store.reconcile(set())
         self.assertEqual(self.store.snapshot()['runs'][0]['state'], 'interrupted')
         self.assertTrue(self.store.start_run(self.role['id']))
+
+    def test_a_run_records_when_it_finished_once(self):
+        run = self.store.start_run(self.role['id'])
+        self.store.update_run(run['id'], 'running', terminal_id='terminal-fixture')
+        self.assertIsNone(self.store.snapshot()['runs'][0]['finished'])
+        self.store.update_run(run['id'], 'review', detail='Done')
+        finished = self.store.snapshot()['runs'][0]['finished']
+        self.assertGreaterEqual(finished, run['created'])
+        self.store.update_run(run['id'], 'blocked', detail='Later')
+        self.assertEqual(self.store.snapshot()['runs'][0]['finished'], finished)
+
+    def test_an_older_store_gains_the_finished_column_and_keeps_its_runs(self):
+        old = Path(self.temp.name) / 'old.sqlite3'
+        with sqlite3.connect(old) as db:
+            db.execute('CREATE TABLE runs (id TEXT PRIMARY KEY, role_id TEXT NOT NULL, terminal_id TEXT, state TEXT NOT NULL, detail TEXT NOT NULL, created REAL NOT NULL)')
+            db.execute("INSERT INTO runs VALUES ('r1','role','t','review','Old report',1.0)")
+        runs = SpecialAgents(old).snapshot()['runs']
+        self.assertEqual([(r['id'], r['state'], r['finished']) for r in runs], [('r1', 'review', None)])
 
     def test_unsubmitted_draft_is_recovered_only_after_exit_and_never_as_success(self):
         run=self.store.start_run(self.role['id'])

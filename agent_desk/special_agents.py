@@ -38,6 +38,16 @@ class SpecialAgents:
               terminal_id TEXT, state TEXT NOT NULL, detail TEXT NOT NULL, created REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS run_contexts (run_id TEXT PRIMARY KEY, payload TEXT NOT NULL);
             ''')
+            if 'finished' not in {row[1] for row in connection.execute('PRAGMA table_info(runs)')}:
+                try:
+                    connection.execute('ALTER TABLE runs ADD COLUMN finished REAL')
+                except sqlite3.OperationalError as error:
+                    if 'duplicate column' not in str(error):
+                        raise
+            # Every path that ends a run sets its state, so the finish time is stamped once here.
+            connection.execute('''CREATE TRIGGER IF NOT EXISTS runs_finished AFTER UPDATE OF state ON runs
+              WHEN NEW.state NOT IN ('launching','running') AND NEW.finished IS NULL
+              BEGIN UPDATE runs SET finished=(julianday('now')-2440587.5)*86400.0 WHERE id=NEW.id; END''')
             with connection:
                 yield connection
         finally:
@@ -163,7 +173,7 @@ class SpecialAgents:
             role=json.loads(row[0])
             if db.execute("SELECT 1 FROM runs WHERE role_id=? AND state IN ('launching','running')", (role_id,)).fetchone():
                 raise ValueError('This role already has an active run')
-            db.execute('INSERT INTO runs VALUES (:id,:role_id,:terminal_id,:state,:detail,:created)', run)
+            db.execute('INSERT INTO runs (id,role_id,terminal_id,state,detail,created) VALUES (:id,:role_id,:terminal_id,:state,:detail,:created)', run)
             directory=(self.path.parent/'automation-runs'/run['id']).resolve()
             directory.mkdir(mode=0o700,parents=True,exist_ok=True)
             context=dict(role=role,event_context=event_context,output_dir=str(directory),follow_up=follow_up)
