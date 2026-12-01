@@ -35,6 +35,10 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   // Search.
   const box=await page.evaluate(()=>{const bar=document.getElementById('automation-search-box'),table=document.getElementById('automation-table'),b=bar.getBoundingClientRect(),t=table.getBoundingClientRect();return {shown:!!bar.offsetParent,onTop:Math.abs(b.bottom-t.top)<1&&Math.abs(b.left-t.left)<1&&Math.abs(b.width-t.width)<1,placeholder:document.getElementById('automation-search').placeholder};});
   check('nine rows put a filter bar on top of the list, as wide as it',()=>assert.deepEqual(box,{shown:true,onTop:true,placeholder:'Filter by name, step or project'}));
+  await page.locator('#automation-table .auto-tr[data-key]').first().click();
+  const corner=await page.locator('#automation-table .auto-tr[data-key]').first().evaluate(r=>[r.getAttribute('aria-expanded'),getComputedStyle(r).borderTopLeftRadius]);
+  await page.locator('#automation-table .auto-tr[data-key]').first().click();
+  check('under the bar, the first row has square corners even when it is opened',()=>assert.deepEqual(corner,['true','0px']));
   await page.locator('body').click({position:{x:700,y:20}});await page.keyboard.press('/');
   const focused=await page.evaluate(()=>document.activeElement?.id);
   check('/ jumps to the search box',()=>assert.equal(focused,'automation-search'));

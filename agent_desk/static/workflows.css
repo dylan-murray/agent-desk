@@ -186,7 +186,7 @@
 .auto-counts b{font-weight:600;color:var(--ink-1)}
 .auto-counts .problem b{color:#f0b9b7}
 .auto-table{display:flex;flex-direction:column;border:1px solid var(--border);border-radius:12px;background:#121214}
-.auto-table>:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
+.auto-table:not(.with-search)>:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
 .auto-table>:last-child{border-bottom:0;border-bottom-left-radius:11px;border-bottom-right-radius:11px}
 .auto-tr{--kc:#c3c2b7;display:grid;grid-template-columns:34px minmax(0,1fr) 190px 130px 76px 96px 36px;align-items:center;gap:22px;padding:14px 14px;border-bottom:1px solid #ffffff17;cursor:pointer;transition:background .12s}
 .auto-tr[data-kind=workflow],.auto-drop[data-kind=workflow]{--kc:#b7a4e8}.auto-tr[data-kind=watcher],.auto-drop[data-kind=watcher]{--kc:#3987e5}
