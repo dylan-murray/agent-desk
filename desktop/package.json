@@ -27,7 +27,7 @@
     "test:development-workflow": "node test/development-workflow.cjs"
   },
   "dependencies": {
-    "ws": "8.22.0"
+    "ws": "8.23.1"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",
