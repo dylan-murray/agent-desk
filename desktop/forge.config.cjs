@@ -7,7 +7,7 @@ const {writeBuildInfo} = require('./scripts/build-info.cjs');
 const {projectVersion} = require('./scripts/version.cjs');
 const buildInfoPath = path.join(__dirname, '.build/build-info.json');
 const appleSigning = process.env.AGENT_DESK_APPLE_SIGNING === '1';
-if (appleSigning && !process.env.APPLE_SIGNING_IDENTITY) throw Error('Apple signing requires APPLE_SIGNING_IDENTITY');
+if (appleSigning) require('./scripts/notarize.cjs').requireReleaseSigning();
 module.exports = {
   packagerConfig: {
     name: 'Agent Desk', executableName: 'Agent Desk', appBundleId: 'io.agentdesk.desktop',

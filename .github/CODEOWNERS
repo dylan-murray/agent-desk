@@ -7,3 +7,13 @@
 /agent_desk/desk_tokens.py @dylan-murray
 /agent_desk/websocket.py @dylan-murray
 /agent_desk/web_pages.py @dylan-murray
+
+# Releases and Developer ID signing: the version that triggers a release, how the app is built, signed and published.
+/pyproject.toml @dylan-murray
+/desktop/scripts/ @dylan-murray
+/desktop/forge.config.cjs @dylan-murray
+/desktop/package.json @dylan-murray
+/desktop/package-lock.json @dylan-murray
+/desktop/runtime-lock.json @dylan-murray
+/desktop/resources/runtime-entitlements.plist @dylan-murray
+/desktop/src/runtime.cjs @dylan-murray

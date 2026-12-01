@@ -143,7 +143,7 @@ The automated visual check exercises a focused fixture. Real installed skill ent
 npm run make
 ```
 
-This downloads checksum-pinned arm64 runtimes from `runtime-lock.json` at build time, copies an allowlisted application payload, builds `out/Agent Desk-darwin-arm64/Agent Desk.app`, and creates `out/make/Agent-Desk-arm64.dmg`. Local and automated GitHub builds use an ad-hoc signature without Developer ID hardened-runtime enforcement; these artifacts are not Developer ID signed or notarized. Developer ID builds enable hardened runtime.
+This downloads checksum-pinned arm64 runtimes from `runtime-lock.json` at build time, copies an allowlisted application payload, builds `out/Agent Desk-darwin-arm64/Agent Desk.app`, and creates `out/make/Agent-Desk-arm64.dmg`. Local builds and pull-request CI use an ad-hoc signature without hardened-runtime enforcement; they are not Developer ID signed or notarized. Published releases are Developer ID signed, use the hardened runtime and are notarized, and only the GitHub release job can make them (see below).
 
 Internal runtimes are signed first; their final hashes are then sealed into the app. Runtime symlinks are preserved across packaging and installation. On startup the app verifies its signature and stages a verified runtime into `<profile>/runtime/`. Existing content-hashed `runtimes/` directories are left untouched during this transition. Application data stays in `data/`.
 
@@ -151,9 +151,9 @@ Packaging generates `.build/build-info.json` with the shared app version, short 
 
 ### Desktop CI and automatic GitHub releases
 
-[The desktop workflow](../.github/workflows/desktop.yml) runs on macOS 15 for pull requests that change desktop code, application code, relevant fixtures/tests, packaging manifests, or the workflow. Its manual **Run workflow** trigger performs validation only, even when a version tag is selected. Pushes to `main` that change `pyproject.toml` first compare `[project].version` before and after the entire push. An unchanged version skips the desktop build and publishing jobs; a version decrease fails validation. Other branch pushes and tag pushes do not trigger this workflow.
+[The desktop workflow](../.github/workflows/desktop.yml) runs on macOS 15 for pull requests that change desktop code, application code, relevant fixtures/tests, packaging manifests, or the workflow. Its manual **Run workflow** trigger performs validation only, even when a version tag is selected, unless signing is asked for (below); it never publishes. Pushes to `main` that change `pyproject.toml` first compare `[project].version` before and after the entire push. An unchanged version skips the desktop build and publishing jobs; a version decrease fails validation. Other branch pushes and tag pushes do not trigger this workflow.
 
-Pushing a version increase to `main` builds that exact pushed commit. Versions and release tags use bare `MAJOR.MINOR.PATCH`, for example `0.2.1`, without `desktop-` or `v`. CI rejects a dirty release checkout, the wrong checked-out commit, or an existing version tag pointing to a different commit before packaging. After all desktop tests, app packaging, packaged-app checks, DMG creation, and read-only mounted-DMG checks pass, the workflow computes a SHA-256 checksum and saves the tested DMG and checksum as the `desktop-release` Actions artifact. A separate job verifies the checksum again, creates the version tag on the tested commit, prepares a GitHub Release as a draft, attaches `Agent-Desk-arm64.dmg` and `Agent-Desk-arm64.dmg.sha256`, and automatically publishes it. Release notes include GitHub's generated list of merged pull requests and contributors since the previous release, using PR titles as change descriptions, alongside the platform and checksum instructions. There is no manual tagging or publishing step. Release CI packages show the app version and **Release build · <commit>** in About. PRs, manual validation runs, and local packages show **Development build · <commit>**. Release identity does not enable Apple signing.
+Pushing a version increase to `main` builds that exact pushed commit. Versions and release tags use bare `MAJOR.MINOR.PATCH`, for example `0.2.1`, without `desktop-` or `v`. CI rejects a dirty release checkout, the wrong checked-out commit, or an existing version tag pointing to a different commit before packaging. After all desktop tests, app packaging, packaged-app checks, DMG creation, and read-only mounted-DMG checks pass, a separate `signed` job packages the app again with Developer ID signing, notarizes and staples the app and the DMG, repeats the packaged-app and DMG checks, checks that Gatekeeper accepts both, then computes a SHA-256 checksum and saves the tested DMG and checksum as the `desktop-release` Actions artifact. A separate job verifies the checksum again, creates the version tag on the tested commit, prepares a GitHub Release as a draft, attaches `Agent-Desk-arm64.dmg` and `Agent-Desk-arm64.dmg.sha256`, and automatically publishes it. Release notes include GitHub's generated list of merged pull requests and contributors since the previous release, using PR titles as change descriptions, alongside the platform and checksum instructions. There is no manual tagging or publishing step. Release CI packages show the app version and **Release build · <commit>** in About. PRs, manual validation runs, and local packages show **Development build · <commit>**. Only release builds are Developer ID signed.
 
 The project version can stay at `0.1.0` across many commits to `main`. Change it only when preparing a new release; commit hashes distinguish development builds. For a release:
 
@@ -168,7 +168,7 @@ Release runs for the same commit are serialized; separate version bumps have sep
 
 Version detection and the build have read-only repository permissions. Only the publishing job gets `contents: write`, using the built-in `GITHUB_TOKEN` and the repository running the workflow. Actions must be enabled and repository policies must permit tag and release writes. Version bumps pushed to an upstream `main` publish upstream releases; version bumps on a fork's `main` publish independent releases in that fork.
 
-These downloads require Apple Silicon and macOS 14+. CI keeps `AGENT_DESK_APPLE_SIGNING` disabled and uses the existing ad-hoc signing for the app and bundled runtimes, without Apple credentials or notarization. Tags do not enable Developer ID signing. Downloads can be checked from the directory containing both assets:
+These downloads require Apple Silicon and macOS 14+ and open without a Gatekeeper warning. Downloads can be checked from the directory containing both assets:
 
 ```sh
 shasum -a 256 -c Agent-Desk-arm64.dmg.sha256
@@ -176,15 +176,33 @@ shasum -a 256 -c Agent-Desk-arm64.dmg.sha256
 
 The first intentional version-bump release must validate GitHub publication end to end, including the generated notes, downloadable assets and checksum. Implementing or locally testing the workflow does not perform that publication or imply acceptance. Updates remain manual; the app has no update checks, update notices, or automatic installation. Finish Stop Work and Quit before replacing the app. If managed processes from the old code remain, startup refuses the update until shutdown finishes. After shutdown, the changed runtime is copied and verified before launch. There is no upgrade handoff or cross-version work preservation.
 
-### Optional local Developer ID builds
+### Developer ID signing (release builds only)
 
-To make a separately signed and notarized local build, install your Developer ID Application certificate and a `notarytool` keychain profile, then run:
+GitHub Actions is the only place that Developer ID signs Agent Desk. No laptop holds the signing key: `AGENT_DESK_APPLE_SIGNING=1` refuses to run outside GitHub Actions, and the `signed` job is the only job that sets it. That job runs only for a version bump pushed to `main`, after the unsigned build has passed every desktop check, and it is the only job in the `release` environment that holds these secrets:
 
-```sh
-AGENT_DESK_APPLE_SIGNING=1 APPLE_SIGNING_IDENTITY='Developer ID Application: Your Team' APPLE_NOTARY_PROFILE=agent-desk-notary npm run make
-```
+| Secret | Contents |
+| --- | --- |
+| `APPLE_CERT_P12_BASE64` | The Developer ID Application certificate and its private key, exported as `.p12`, base64-encoded |
+| `APPLE_CERT_PASSWORD` | The `.p12` export password |
+| `APPLE_API_KEY_P8_BASE64` | An App Store Connect API key (`.p8`) for notarization, base64-encoded |
+| `APPLE_API_KEY_ID` | That key's ID |
+| `APPLE_API_ISSUER_ID` | The issuer ID shown with App Store Connect API keys |
+| `APPLE_TEAM_ID` | The 10-character Apple Developer team ID; the certificate must belong to it |
 
-Signing credentials remain outside Git. Setting `AGENT_DESK_APPLE_SIGNING=1` requires signing, notarization, stapling, and signature verification. Packaging scripts do not publish artifacts; the GitHub publishing job is separate.
+The job imports the certificate into a temporary keychain, signs the bundled runtimes and the app with the hardened runtime, notarizes and staples the app and the DMG with the API key, checks that Gatekeeper accepts them, and deletes the keychain and key file when it finishes. A missing secret, a certificate for another team, a rejected notarization (its log is printed) or a Gatekeeper refusal fails the release before anything is tagged or published. Pull-request runs and ordinary manual runs never enter the `release` environment, so they never see the secrets. To check the credentials without releasing, start the workflow manually on `main` with **Also Developer ID sign and notarize** ticked: it runs the `signed` job and keeps the signed DMG as the run's `desktop-release` artifact, but publishes nothing.
+
+Only the repository owner can approve changes to what a release is built and signed from: `.github/CODEOWNERS` assigns the workflows, `pyproject.toml` (whose version bump starts a release), the desktop packaging and signing scripts, manifests, runtime lock and entitlements to them, and the `main` ruleset requires code-owner review. The signing job imports the key as non-extractable, so build steps can sign with it but cannot copy it.
+
+Setting up or replacing the credentials:
+
+1. Make the signing key and request in a temporary folder: `openssl req -new -newkey rsa:2048 -nodes -keyout developer-id.key -out developer-id.csr -subj "/CN=Agent Desk Developer ID"`.
+2. At developer.apple.com → Certificates, add a **Developer ID Application** certificate (the Account Holder must do this), upload `developer-id.csr`, and download the `.cer`.
+3. Combine them: `openssl x509 -inform DER -in developerID_application.cer -out developer-id.pem` then `openssl pkcs12 -export -legacy -inkey developer-id.key -in developer-id.pem -out developer-id.p12` (choose an export password).
+4. At App Store Connect → Users and Access → Integrations → App Store Connect API, create a Team Key with the Developer role and download its `.p8` (it downloads once). Note its key ID and the issuer ID.
+5. In the repository's Settings → Environments, create `release`, limit it to the `main` branch, and add the secrets above (`base64 -i developer-id.p12 | pbcopy` and `base64 -i AuthKey_<id>.p8 | pbcopy` give the encoded values).
+6. Keep the `.p12`, its password and the `.p8` in a password manager (GitHub secrets cannot be read back), then delete the temporary folder.
+
+Do not revoke an old certificate when replacing it: notarized releases it signed keep opening, but revoking can stop them. Apple limits how many Developer ID Application certificates a team can hold.
 
 ## Shell startup and native header
 
