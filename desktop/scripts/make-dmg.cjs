@@ -12,10 +12,10 @@ const output = path.join(root, 'out/make/Agent-Desk-arm64.dmg');
 fs.mkdirSync(path.dirname(output), {recursive: true});
 execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Agent Desk', '-srcfolder', staging, '-format', 'UDZO', '-ov', output], {stdio: 'inherit'});
 if (process.env.AGENT_DESK_APPLE_SIGNING === '1') {
-  if (!process.env.APPLE_SIGNING_IDENTITY) throw Error('Missing signing identity');
-  execFileSync('/usr/bin/codesign', ['--sign', process.env.APPLE_SIGNING_IDENTITY, '--timestamp', output], {stdio: 'inherit'});
-  execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', output, '--keychain-profile', process.env.APPLE_NOTARY_PROFILE || 'agent-desk-notary', '--wait'], {stdio: 'inherit'});
-  execFileSync('/usr/bin/xcrun', ['stapler', 'staple', output], {stdio: 'inherit'});
+  const {notarize, requireReleaseSigning} = require('./notarize.cjs');
+  requireReleaseSigning();
+  execFileSync('/usr/bin/codesign', ['--sign', process.env.APPLE_SIGNING_IDENTITY, '--keychain', process.env.APPLE_KEYCHAIN, '--timestamp', output], {stdio: 'inherit'});
+  notarize(output);
   execFileSync('/usr/bin/hdiutil', ['verify', output], {stdio: 'inherit'});
 }
 console.log(output);

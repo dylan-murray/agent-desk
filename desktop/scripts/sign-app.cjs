@@ -4,8 +4,9 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 async function signApp(appPath, appleSigning) {
+  const {notarize, requireReleaseSigning} = require('./notarize.cjs');
+  if (appleSigning) requireReleaseSigning();
   const identity = appleSigning ? process.env.APPLE_SIGNING_IDENTITY : '-';
-  if (!identity) throw Error('Apple signing requires APPLE_SIGNING_IDENTITY');
   const runtime = path.join(appPath, 'Contents/Resources/runtime');
   const manifestPath = path.join(runtime, 'manifest.json');
   const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
@@ -24,14 +25,14 @@ async function signApp(appPath, appleSigning) {
       const args = ['--force', '--sign', identity];
       if(appleSigning)args.push('--options','runtime');
       if (relative.includes('/bin/')) args.push('--entitlements', entitlement);
-      if (appleSigning) args.push('--timestamp');
+      if (appleSigning) args.push('--timestamp', '--keychain', process.env.APPLE_KEYCHAIN);
       execFileSync('/usr/bin/codesign', [...args, file], {stdio: 'pipe', timeout: 30000});
     }
     manifest.files[relative] = crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
   }
   fs.writeFileSync(manifestPath, JSON.stringify(manifest, null, 2));
   const {sign} = await import('@electron/osx-sign');
-  await sign({app: appPath, platform: 'darwin', identity, identityValidation: appleSigning,
+  await sign({app: appPath, platform: 'darwin', identity, identityValidation: appleSigning, ...(appleSigning ? {keychain: process.env.APPLE_KEYCHAIN} : {}),
     preAutoEntitlements: false, ignore: file => file.startsWith(runtime + path.sep),
     optionsForFile: () => ({hardenedRuntime: appleSigning})});
   execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath], {stdio: 'pipe', timeout: 30000});
@@ -40,8 +41,7 @@ async function signApp(appPath, appleSigning) {
   if (appleSigning) {
     const zip = appPath + '.notarize.zip';
     execFileSync('/usr/bin/ditto', ['-c', '-k', '--keepParent', appPath, zip], {stdio: 'inherit'});
-    execFileSync('/usr/bin/xcrun', ['notarytool', 'submit', zip, '--keychain-profile', process.env.APPLE_NOTARY_PROFILE || 'agent-desk-notary', '--wait'], {stdio: 'inherit'});
-    execFileSync('/usr/bin/xcrun', ['stapler', 'staple', appPath], {stdio: 'inherit'});
+    try {notarize(zip, appPath);} finally {fs.rmSync(zip, {force: true});}
   }
 }
 module.exports = {signApp};
