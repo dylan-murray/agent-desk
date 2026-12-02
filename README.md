@@ -23,7 +23,7 @@ OpenCode, Pi, Cortex Code, and Cursor, and a custom command option for any other
 Hand work to a coordinator that splits it across agents, and review what comes
 back in one inbox.
 
-<img src="docs/images/agent-desk-demo.webp" alt="Agent Desk demo: three Claude Code and Codex sessions are open side by side. One opens a code review of its change inside its own pane. The review is opened full screen, a comment is left on a line of the diff and sent to that agent, and the pane goes back to the grid. While the agent edits the code, its pane is resized from the corner and dragged to the other side, and the review reloads with the new diff. The sessions are grouped in the sidebar. Then on a new desk a coordinator is asked to add a password rule, launches three Claude Code and Codex workers whose terminals open beside it, and reports back when they finish. Last, an automation is scheduled for weekdays">
+<img src="docs/images/agent-desk-demo.webp" alt="Agent Desk demo: three Claude Code and Codex sessions are open side by side. One opens its side panel, glances at the Files tab, then opens a code review of its change that already shows a GitHub comment on the pull request. A second opinion from Codex adds two more notes, the notes are sent to the agent, and it fixes the code and commits while its pull request status in the pane header goes to passing and approved. Another pane's pull request has a failing check; its failure log is sent to that agent, which fixes it. Then on a new desk a coordinator is asked to add a password rule, launches three Claude Code and Codex workers whose terminals open beside it, and reports back when they finish. Last, the Automations page shows a scheduled workflow and its recent runs.">
 
 ## ✨ What you get
 
