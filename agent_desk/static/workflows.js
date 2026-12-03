@@ -126,7 +126,25 @@
   const stamp=ts=>{const at=new Date(ts*1000),now=new Date(),days=Math.round((new Date(now.getFullYear(),now.getMonth(),now.getDate())-new Date(at.getFullYear(),at.getMonth(),at.getDate()))/864e5);
     return (days===0?'Today':days===1?'Yesterday':at.toLocaleDateString([],{month:'short',day:'numeric'}))+' '+at.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'});};
   const until=ts=>{const minutes=Math.round((ts*1000-Date.now())/60000);return minutes<1?'now':minutes<60?`in ${minutes}m`:minutes<2880?`in ${Math.round(minutes/60)}h`:`in ${Math.round(minutes/1440)}d`;};
-  const firstLine=text=>String(text||'').split('\n').map(line=>line.replace(/^[#>*\-\s]+/,'').trim()).find(Boolean)||'';
+  const firstLine=text=>String(text||'').split('\n').map(line=>line.replace(/^[#>*\-\s]+/,'').replace(/\*\*|__/g,'').trim()).find(Boolean)||'';
+  // A failed run's detail is its reason, then the agent's last terminal lines in a fence the worker appends.
+  const failureOf=text=>{const [reason,output='']=String(text||'').split(/\n+Last terminal output:\n```\n?/);return {reason:reason.trim(),output:output.replace(/\n?```\s*$/,'')};};
+  // A blocked run carries the agent's own report, so only failed and interrupted runs get the failure view.
+  const failedRun=run=>['failed','interrupted'].includes(run?.state);
+  const signedOut=text=>/^(\S+) is signed out\b/.exec(failureOf(text).reason)?.[1];
+  async function signIn(role){
+    const choice=launchChoices[role.choice],harness=choice?.harness||role.choice,args=harness==='claude'?['auth','login']:harness==='codex'?['login']:[];
+    const session=await terminalRequest('/api/terminals/launch',{cwd:role.cwd,name:'Sign in · '+role.command,argv:buildTerminalCommand(role.command,role.mode,args),desk:activeDesk().id,...(choice?.account?{launch_profile:role.choice}:{})});
+    freshTerminalIds.add(session.id);demo=false;agents.unshift({...session,project:session.cwd.split('/').pop()||session.cwd});
+    selectPane(session.id,true);savePanes();switchPage('agents');render();
+  }
+  function failureView(item,text,cls){
+    const {reason,output}=failureOf(text),wrap=node('div','',cls),who=item.kind==='automation'&&signedOut(text);
+    wrap.append(node('p',reason,'auto-fail-reason'));
+    if(who){const fix=node('div','','auto-fail-actions');fix.append(link('Sign in to '+who,()=>signIn(item.role)));wrap.append(stop(fix));}
+    if(output){const pre=node('pre',output,'auto-fail-output');wrap.append(node('span','Last terminal output','auto-fail-label'),pre);requestAnimationFrame(()=>{pre.scrollTop=pre.scrollHeight;});}
+    return wrap;
+  }
   const stepNames=workflow=>workflow.nodes.map(n=>configOf(n.config_id)?.name||n.id);
   const runTone=(item,run)=>item.kind==='automation'?(window.automationActions.runStates[run.state]||[run.state,'idle'])[1]:FLOW_TONES[run.state]||'idle';
   const kindOf=item=>item.kind==='workflow'?'workflow':KIND_ICONS[item.role.kind]?item.role.kind:'custom';
@@ -140,21 +158,27 @@
   function lastLine(item){
     const line=node('div','','auto-last'),add=(...parts)=>line.append(...parts);
     const run=item.kind==='automation'?item.run:item.latest;
-    if(!run){add(node('span','Never run','auto-last-when'));return line;}
+    if(!run){add(node('span','Never run','auto-last-when'));return [line];}
     const running=item.tone==='running',when=node('span',running?'Running '+roughly(Date.now()/1000-run.created):'Last run '+deskSince(run.created),'auto-last-when');when.title=date(run.created);add(when);
     let action=null,text='';
     if(item.kind==='automation'){
       const report=window.automationActions.state().inbox?.find(i=>i.event_key==='run:'+run.id),live=run.terminal_id&&agents.some(a=>a.id===run.terminal_id);
       action=live?link(item.tone==='running'?'Open session':'Open last session',()=>openSession(run)):report&&window.showInboxItem?link('Open report',()=>window.showInboxItem(report.id)):null;
-      text=firstLine(run.detail);
+      text=failedRun(run)?failureOf(run.detail).reason:firstLine(run.detail);
     }else{
       action=link('Show run',()=>{expandedRuns.add(run.id);showRow(item.key);});
       const failed=data.executions.find(r=>r.flow_id===run.id&&['failed','blocked','interrupted'].includes(r.state));
-      if(failed)text=`${labels[failed.state]} at ${configOf(failed.config_id)?.name||failed.config_name||failed.node_id}${failed.detail?': '+firstLine(failed.detail):''}`;
+      if(failed)text=`${labels[failed.state]} at ${configOf(failed.config_id)?.name||failed.config_name||failed.node_id}${failed.detail?': '+(failed.state==='blocked'?firstLine(failed.detail):failureOf(failed.detail).reason):''}`;
     }
     if(action)add(node('span','·','auto-sep'),action);
-    if(text){const ex=node('span',text,'auto-ex');ex.title=text;if(item.tone==='problem')ex.dataset.tone='problem';add(node('span','·','auto-sep auto-ex-sep'),ex);}
-    return stop(line);
+    // Why a run failed is the thing to act on, so it gets its own line instead of trailing off the row.
+    if(text&&item.tone==='problem'){
+      const why=node('div','','auto-why'),reason=node('span',text,'auto-why-text'),who=item.kind==='automation'&&failedRun(run)&&signedOut(run.detail);reason.title=text;why.append(reason);
+      if(who)why.append(link('Sign in',()=>signIn(item.role)));
+      return [stop(line),stop(why)];
+    }
+    if(text){const ex=node('span',text,'auto-ex');ex.title=text;add(node('span','·','auto-sep auto-ex-sep'),ex);}
+    return [stop(line)];
   }
   function itemActions(item){
     const history=['Run history',()=>openDetail(item.key)];
@@ -189,7 +213,7 @@
     const main=node('div','','c-name'),title=node('div','','auto-name'),label=node('strong',item.name);label.title=item.name;title.append(label);
     const badge=badgeOf(item);if(badge){const b=node('span',badge[0],'auto-badge');b.dataset.tone=badge[1];title.append(b);}
     const line=node('div',item.kind==='workflow'?stepNames(item.workflow).join(' → '):item.role.scope||'','auto-line');line.title=line.textContent;
-    main.append(title,line,lastLine(item));
+    main.append(title,line,...lastLine(item));
     const via=!item.schedules.length&&item.usedIn?.length?item.usedIn:null;
     const sched=node('div','','c-sched'),text=node('span','','auto-sched'+(summary.none&&!via?' none':'')+(summary.paused?' paused':''));text.innerHTML=ICONS.clock;text.append(node('span',via?'Step of '+via[0].name:summary.text,'auto-sched-words'));text.title=via?via.map(w=>w.name+' · '+window.scheduleLabel(w)).join('\n'):summary.title||summary.text;sched.append(text);
     const due=(via||item.schedules).filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0],nextCell=node('div','','c-next');
@@ -242,7 +266,7 @@
     const summary=node('div','','run-detail-summary');
     for(const [name,value] of [['Started',date(run.created)],['Result',label]]){const fact=node('div','','run-fact');fact.append(node('span',name),node('strong',value));summary.append(fact);}
     panel.append(summary);
-    panel.append(run.detail?node('p',run.detail,'run-detail-text'):node('p','No report from this run.','run-detail-empty'));
+    panel.append(run.detail&&failedRun(run)?failureView(item,run.detail,'auto-fail'):run.detail?node('p',run.detail,'run-detail-text'):node('p','No report from this run.','run-detail-empty'));
     const actions=node('div','','run-detail-actions'),report=window.automationActions.state().inbox?.find(i=>i.event_key==='run:'+run.id);
     if(report&&window.showInboxItem){const open=button('Open report',()=>window.showInboxItem(report.id));open.className='text-button';actions.append(open);}
     if(run.terminal_id&&agents.some(a=>a.id===run.terminal_id)){const session=button('Open session',()=>openSession(run));session.className='text-button';actions.append(session);}
@@ -294,7 +318,8 @@
       const shared=item.schedules.find(w=>w.nodes&&!solo(w));
       if(shared){const head=label('Runs as a step of ');head.append(link(shared.name,()=>showRow('wf:'+shared.id),'auto-section-link'));left.append(head,miniDag(shared,item.role.id),dagCaption(shared));}
       else left.append(label('Watches'),node('p',item.role.scope||'','auto-scope'));
-      if(item.run?.detail){const report=node('div','','auto-report');report.append(node('span',item.run.detail));report.dataset.tone=item.tone;left.append(label(item.tone==='problem'?'Last run':'Last report'),report);}
+      if(item.run?.detail&&failedRun(item.run))left.append(label('Why the last run failed'),failureView(item,item.run.detail,'auto-report auto-fail'));
+      else if(item.run?.detail){const report=node('div','','auto-report');report.append(node('span',item.run.detail));report.dataset.tone=item.tone;left.append(label(item.tone==='problem'?'Last run':'Last report'),report);}
     }
     const runs=runsOf(item);right.append(label('Recent runs'+(item.typical?' · '+perRun(item.typical)+' per run':'')));
     if(!runs.length)right.append(node('p','No runs yet.','auto-muted'));
