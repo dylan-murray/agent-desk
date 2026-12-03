@@ -271,7 +271,7 @@ class SpecialAgents:
             db.execute('BEGIN IMMEDIATE')
             for row in db.execute("SELECT id,terminal_id,created FROM runs WHERE state IN ('launching','running')").fetchall():
                 if row['terminal_id'] and row['terminal_id'] not in terminal_ids or not row['terminal_id'] and time.time()-row['created'] > 60:
-                    db.execute("UPDATE runs SET state='interrupted',detail='Terminal ended without a review handoff.' WHERE id=?", (row['id'],))
+                    db.execute("UPDATE runs SET state='interrupted',detail='The agent''s terminal closed before it sent a report.' WHERE id=?", (row['id'],))
                     self._recover_report(db, row['id'])
 
     def recover_report(self, identity):

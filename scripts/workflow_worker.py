@@ -10,7 +10,8 @@ import sys
 import time
 from urllib.request import urlopen
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from agent_desk.workflow_runtime import WorkflowRuntime
+from agent_desk.workflow_runtime import WorkflowRuntime, agent_stop_reason, last_output
+from agent_desk.special_agents import SpecialAgents
 from agent_control import DeskClient
 
 runtime=WorkflowRuntime(sys.argv[1],sys.argv[3]);identity=sys.argv[2]
@@ -56,19 +57,44 @@ try:
         result=client.request('/api/special-agents/launch',{'id':config['role_id'], 'event_context':config.get('event_context')})
         terminal_id=result['session']['id'];agent_run=result['run_id']
         runtime.update(identity,terminal_id=terminal_id,agent_run=agent_run)
+        store=SpecialAgents(runtime.path.parent/'special-agents.sqlite3')
+        try:command=Path(store.role(config['role_id'])['command'].split()[0]).name
+        except (ValueError,IndexError):command='The agent'
+        text='';cursor=None;quiet=checked=time.monotonic()
+        def fail(reason):
+            # A saved result.md is worth more than the failure, so recover it first, as an ended terminal would.
+            with store.db() as db:db.execute("UPDATE runs SET state='interrupted' WHERE id=? AND state IN ('launching','running')",(agent_run,))
+            if store.recover_report(agent_run):return
+            try:store.report(dict(run_id=agent_run,state='failed',detail=reason+last_output(text)))
+            except ValueError:pass
         while not cancelled and time.monotonic()<deadline:
             # Read the durable handoff directly, including runs older than the API's history window.
-            from agent_desk.special_agents import SpecialAgents
-            store=SpecialAgents(runtime.path.parent/'special-agents.sqlite3')
             with store.db() as db:r=db.execute('SELECT * FROM runs WHERE id=?',(agent_run,)).fetchone()
             if r and r['state'] not in ('launching','running'):
                 state='succeeded' if r['state']=='review' else 'blocked' if r['state']=='blocked' else 'failed'
-                runtime.update(identity,state=state,detail=r['detail'],finished=time.time());log.write(r['detail'].encode());break
+                detail=r['detail']
+                if r['state']=='interrupted' and last_output(text):
+                    detail+=last_output(text)
+                    with store.db() as db:db.execute("UPDATE runs SET detail=? WHERE id=? AND state='interrupted'",(detail,agent_run))
+                runtime.update(identity,state=state,detail=detail,finished=time.time());log.write(detail.encode());break
+            now=time.monotonic()
+            if now-checked>=5:
+                checked=now
+                try:output=client.read(terminal_id,6000,check=False)
+                except Exception:output=None
+                if output:
+                    if output['cursor']!=cursor:cursor,quiet,text=output['cursor'],now,output['text']
+                    # A harness that printed a sign-in or limit error and then went quiet will never report.
+                    reason=now-quiet>=15 and agent_stop_reason(text,command)
+                    if reason:fail(reason);continue
             # Let the server reconcile exited managed terminals. An unavailable server is retried without launching again.
             try:client.request('/api/special-agents')
             except Exception:client.token=None
             time.sleep(1)
-        else:raise RuntimeError('Cancelled' if cancelled else 'Automation timed out waiting for its report')
+        else:
+            if cancelled:raise RuntimeError('Cancelled')
+            limit=config['timeout'];reason=f'No report after {limit/60:g} minutes, so Agent Desk stopped the agent.' if limit>=120 else f'No report after {limit} seconds, so Agent Desk stopped the agent.'
+            fail(reason);raise RuntimeError(reason+last_output(text))
         # The server archives and closes successful automation terminals after
         # acknowledging their final report, including manual and scheduled runs.
     else:

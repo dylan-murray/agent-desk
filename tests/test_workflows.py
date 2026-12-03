@@ -7,7 +7,7 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-from agent_desk.workflow_runtime import WorkflowRuntime, next_cron
+from agent_desk.workflow_runtime import WorkflowRuntime, agent_stop_reason, last_output, next_cron
 from agent_desk.special_agents import SpecialAgents
 
 class WorkflowTests(unittest.TestCase):
@@ -98,6 +98,27 @@ class WorkflowTests(unittest.TestCase):
                 with self.runtime.db() as db:
                     row=db.execute('SELECT state,detail FROM executions WHERE id=?',(agent_run['id'],)).fetchone()
                 self.assertEqual((row['state'],row['detail']),(expected,'Durable result'))
+
+    def test_agent_stop_reason_names_sign_in_and_limit_errors(self):
+        signed_out=agent_stop_reason('Working\n✻ Thinking\nLogin reached its time limit · Please run /login\n> ','claude-personal')
+        self.assertTrue(signed_out.startswith('claude-personal is signed out'))
+        self.assertIn('limit resets',agent_stop_reason("You've hit your limit · resets 3pm",'claude'))
+        for line in ['Not logged in · run /login','API Error: 401 Invalid API key · Please run /login','Select login method:',
+                     'Sign in with ChatGPT to use Codex as part of your paid plan',"Not signed in. Please run 'codex login' to sign in with ChatGPT",
+                     'Your access token could not be refreshed because your refresh token has expired. Please log out and sign in again.']:
+            self.assertIn('signed out',agent_stop_reason(line,'x'),line)
+        for line in ['You’ve hit your usage limit. Upgrade to Plus to continue using Codex',"Usage limit reached. You've reached your usage limit.",
+                     "You've hit your session limit","You've reached your Fable limit for this week. Switch models?"]:
+            self.assertIn('usage limit',agent_stop_reason(line,'x'),line)
+        for line in ['Credit balance too low · Add funds',"You've hit your monthly spend limit.",'spend limit reached · resets Aug 8','Your workspace is out of credits.']:
+            self.assertIn('out of credits',agent_stop_reason(line,'x'),line)
+        self.assertIsNone(agent_stop_reason("You've hit your fast limit · resets in 4m",'claude'))
+        self.assertIsNone(agent_stop_reason('Searching listings near the zip code\n> ','claude'))
+        self.assertIsNone(agent_stop_reason('Please run /login\n'+'still working\n'*400,'claude'))
+    def test_last_output_keeps_recent_distinct_lines(self):
+        shown=last_output('one\n\n*\n1\nlast two\nlast two\n'+'\n'.join(f'line {n}' for n in range(20))+'\n```')
+        self.assertTrue(shown.startswith('\n\nLast terminal output:'));self.assertIn('line 19',shown);self.assertNotIn('line 7\n',shown);self.assertNotIn('\n*\n',shown);self.assertEqual(shown.count('```'),2)
+        self.assertEqual(last_output('  \n'),'')
 
     def test_stale_scheduler_interrupt_does_not_replace_finished_result(self):
         config=self.config('Finished')

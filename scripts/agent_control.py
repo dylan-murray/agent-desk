@@ -68,8 +68,9 @@ class DeskClient:
             raise ValueError('Choose a managed terminal ID from list; external sessions must be resumed in Agent Desk')
         return agent
 
-    def read(self, identity, tail=16000, cursor=None):
-        self.terminal(identity)
+    def read(self, identity, tail=16000, cursor=None, check=True):
+        if check:
+            self.terminal(identity)
         if cursor is None:
             end = self.request('/api/terminals/output?' + urlencode({'id': identity, 'cursor': 2**53-1}))['cursor']
             cursor = max(0, end - tail)
