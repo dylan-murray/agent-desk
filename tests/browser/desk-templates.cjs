@@ -49,11 +49,11 @@ const dialogFits=page=>page.evaluate(()=>{const box=document.getElementById('des
     const claude=await launch({cwd:alpha,launch_profile:'claude',name:'Claude',argv:['/bin/zsh','-lic','claude "$@"','agent-desk','--model','opus','fix the failing tests']});
     const dev=await launch({cwd:beta,name:'Dev server',argv:[devServer,'--port','5173']});
     const shell=await launch({cwd:beta,name:'Shell'});
-    const secret=await launch({cwd:beta,name:'Deploy',argv:['/usr/bin/env','API_TOKEN=abc123','/bin/sh']});
+    const deploy=await launch({cwd:beta,name:'Deploy',argv:['/usr/bin/env','API_TOKEN=abc123','/bin/sh']});
     await terminalRequest('/api/terminals/rename',{id:claude,name:'Reviewer'});
-    await refresh();for(const id of [claude,dev,shell,secret])selectPane(id,true);
+    await refresh();for(const id of [claude,dev,shell,deploy])selectPane(id,true);
     openWebPage('http://127.0.0.1:9/fixture-docs','Fixture docs',{quiet:true});
-    return {claude,dev,shell,secret};
+    return {claude,dev,shell,deploy};
   },[alpha,beta,devServer]);
   await page.waitForFunction(()=>document.querySelectorAll('#terminal .terminal-pane').length===5);
   await page.click('#pane-layout-button');await page.click('[data-layout="columns"]');
