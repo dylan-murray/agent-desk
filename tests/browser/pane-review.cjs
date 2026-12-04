@@ -117,6 +117,11 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   await frame.evaluate(() => location.reload());await frame.waitForSelector('.ct:has-text("call this farewell instead")', {timeout: 10000});
   await pause(600);
   await page.screenshot({path: evidence('pane-review-02-comment.png')});
+  // Working in the terminal and then pressing Send sends the agent focus reports (it has focus reporting on, as
+  // Claude does) that it draws nothing for. They are not typing, so they must not hold the feedback back.
+  await pane.locator('.xterm').click();
+  await page.waitForFunction(() => document.activeElement?.classList.contains('xterm-helper-textarea'));
+  await pause(1200);
   await frame.locator('#send').click();
   await until(() => fs.existsSync(received) && /Code review feedback/.test(fs.readFileSync(received, 'utf8')), 'the pane never got the review', 150);
   const task = JSON.parse(fs.readFileSync(received, 'utf8').trim().split('\n').pop()).task;

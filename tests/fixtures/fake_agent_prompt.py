@@ -3,7 +3,7 @@
     fake_agent_prompt.py RECEIVED_FILE [BUSY_FILE]
 
 Agent Desk only types a task into a prompt it recognizes as empty, so this draws one
-(bracketed paste on, the cursor after "❯ "), then appends every pasted task to
+(bracketed paste and focus reporting on, as Claude has them, the cursor after "❯ "), then appends every pasted task to
 RECEIVED_FILE as a JSON line and draws the prompt again. With BUSY_FILE, it is mid-turn,
 with no prompt, until that file is removed.
 """
@@ -23,7 +23,7 @@ def main():
         os.write(1, '\r\n✻ Working…'.encode())
         while os.path.exists(sys.argv[2]):
             time.sleep(0.2)
-    os.write(1, ('\x1b[?2004h' + PROMPT).encode())
+    os.write(1, ('\x1b[?1004h\x1b[?2004h' + PROMPT).encode())
     pending = b''
     while chunk := os.read(0, 65536):
         pending += chunk
