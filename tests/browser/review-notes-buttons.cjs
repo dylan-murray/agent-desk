@@ -72,7 +72,21 @@ let server, browser;
   await page.locator('.noteshead').screenshot({path: evidence('review-notes-buttons-clearall-hover.png')});
   await page.hover('#cleardone');await page.waitForTimeout(200);
   assert.equal(await page.locator('#cleardone').evaluate(b => getComputedStyle(b).color), 'rgb(95, 185, 142)', 'Clear done turns green on hover');
+  for (const id of ['#cleardone', '#clearall']) {
+    await page.hover(id);await page.waitForTimeout(200);
+    const fill = await page.locator(id).evaluate(b => getComputedStyle(b).backgroundColor);
+    assert.match(fill, /^(?:rgba|color)\(.*(?:0\.1[0-9]|\/ 0\.1[0-9])/, `${id} gets a soft tinted background on hover, not a hollow one (${fill})`);
+  }
+  await page.hover('#cleardone');await page.waitForTimeout(200);
   await page.locator('.noteshead').screenshot({path: evidence('review-notes-buttons-cleardone-hover.png')});
+  // At 2x, as on a Retina screen: the tinted hover with its softer border.
+  const retina = await browser.newPage({viewport: {width: 690, height: 420}, deviceScaleFactor: 2});
+  await retina.goto(base);await retina.click('#tab-notes');await retina.waitForSelector('#notes [data-id]');
+  for (const [id, name] of [['#cleardone', 'cleardone'], ['#clearall', 'clearall']]) {
+    await retina.hover(id);await retina.waitForTimeout(200);
+    await retina.locator(id).screenshot({path: evidence(`review-notes-buttons-${name}-hover-2x.png`)});
+  }
+  await retina.close();
   await page.click('#cleardone');await page.waitForFunction(() => document.querySelectorAll('#notes [data-id]').length === 1, null, {timeout: 5000}).catch(() => {});
   const left = JSON.parse(fs.readFileSync(notes, 'utf8')).annotations.map(a => [a.id, a.status]);
   assert.deepEqual(left.filter(([, s]) => s !== 'archived'), [[2, 'open']], 'Clear done still archives the addressed note and keeps the open one');

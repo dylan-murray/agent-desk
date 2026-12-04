@@ -1203,8 +1203,8 @@ svg.i{display:block;flex-shrink:0;width:14px;height:14px;fill:none;stroke:curren
 .tlink{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid var(--border-strong);border-radius:6px;background:none;color:var(--fg-2);font-size:11.5px;cursor:pointer;white-space:nowrap}
 .tlink svg.i{width:12px;height:12px}
 .tlink:hover{border-color:#ffffff38;background:#ffffff08;color:var(--fg)}
-.tlink.danger:hover{border-color:var(--danger);background:none;color:var(--danger)}
-.tlink.ok:hover{border-color:var(--ok);background:none;color:var(--ok)}
+.tlink.danger:hover{border-color:color-mix(in srgb,var(--danger) 42%,transparent);background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
+.tlink.ok:hover{border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}
 body:not(.tab-notes) .noteshead .tlink{padding:0 7px}body:not(.tab-notes) .noteshead .tlink svg.i{display:none}
 .stat-add{color:var(--add)}.stat-del{color:var(--del)}
 
