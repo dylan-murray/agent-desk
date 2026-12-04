@@ -78,6 +78,8 @@
 #status-menu summary::-webkit-details-marker{display:none}
 #status-menu summary svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
 #status-menu summary:hover,#status-menu[open] summary{color:var(--ink-1);border-color:#4a4f5c}#status-menu:has(.filter-badge:not([hidden])) summary{color:#a8c9f4;border-color:#a8c9f455;background:#a8c9f40d}
+/* The badge hangs past the filter button, which sits at the clipped top and right edges of the session list; room on those edges keeps it whole without moving anything. */
+#sidebar-sessions{padding:7px 7px 0 0;margin:-7px -7px 0 0}
 .filter-badge{position:absolute;top:-6px;right:-6px;min-width:16px;height:16px;padding:0 4px;border-radius:8px;background:#3f7fd6;color:#fff;font-size:9px;font-weight:600;line-height:16px;text-align:center}.filter-badge[hidden]{display:none}
 .sidebar .session-menu #filters button{width:100%;justify-content:space-between;text-align:left}.sidebar .session-menu{position:absolute;top:100%;right:0;display:flex;flex-direction:column;min-width:210px;margin:5px 0 0;padding:5px;border:1px solid #36363b;border-radius:9px;background:#1b1b1e;box-shadow:0 12px 30px #0006}.sidebar #filters{position:static;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:0;margin:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
 .sidebar #filters button{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:31px;padding:6px 10px;border:0;border-radius:5px;background:none;color:var(--ink-2);font-size:11px;cursor:pointer;text-align:left}
