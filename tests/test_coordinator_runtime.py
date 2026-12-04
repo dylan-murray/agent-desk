@@ -952,6 +952,50 @@ print('Worker reported',flush=True)
         session.parent_id=self.c['id']
         with self.assertRaisesRegex(ValueError,'coordinator'):submit_feedback(self.runtime,payload|{'request_id':'other'})
 
+    def test_feedback_reaches_a_worker_without_an_open_coordinator(self):
+        from agent_desk.feedback_delivery import submit_feedback
+        controller=self.terminals.launch({'parent_id':None})
+        worker=self.terminals.launch({'parent_id':controller.id})
+        payload={'target_id':worker.id,'notes':[{'id':'p','note':'Fix spacing'}]}
+        self.assertTrue(submit_feedback(self.runtime,payload|{'request_id':'from-a-terminal'})['sent'],'a terminal that started it is not a coordinator')
+        worker.parent_id='terminal-gone'
+        self.assertTrue(submit_feedback(self.runtime,payload|{'request_id':'parent-gone'})['sent'])
+        worker.parent_id=self.c['id'];self.runtime.close_conversation(self.c['id'])
+        self.assertTrue(submit_feedback(self.runtime,payload|{'request_id':'coordinator-closed'})['sent'])
+        self.runtime.reopen(self.c['id'])
+        with self.assertRaisesRegex(ValueError,'coordinator'):submit_feedback(self.runtime,payload|{'request_id':'coordinator-open'})
+        self.assertEqual(len(worker.followups),3)
+
+    def test_queued_feedback_reaches_a_busy_worker_without_an_open_coordinator(self):
+        from agent_desk.feedback_delivery import submit_feedback,drain_feedback,feedback_status
+        from agent_desk.worker_screen import WorkerNotReady
+        controller=self.terminals.launch({'parent_id':None})
+        worker=self.terminals.launch({'parent_id':controller.id})
+        original=worker.send_task
+        worker.send_task=lambda *args,**kwargs:(_ for _ in ()).throw(WorkerNotReady('busy prompt'))
+        self.assertTrue(submit_feedback(self.runtime,{'target_id':worker.id,'request_id':'sent-mid-turn','notes':[{'id':'p','note':'Fix spacing'}]})['queued'])
+        worker.send_task=original;drain_feedback(self.runtime)
+        self.assertEqual(len(worker.followups),1,'the queued send reaches the worker once its prompt is free')
+        self.assertEqual(feedback_status(self.runtime,{})['submissions'][0]['state'],'sent')
+
+    def test_a_queued_send_that_failed_is_sent_again_and_status_answers_for_one_send(self):
+        from agent_desk.feedback_delivery import submit_feedback,drain_feedback,feedback_status
+        from agent_desk.worker_screen import WorkerNotReady
+        session=self.terminals.launch({'parent_id':None})
+        payload={'target_id':session.id,'request_id':'failed-then-resent','notes':[{'id':'p','note':'Fix spacing'}]}
+        submit_feedback(self.runtime,payload|{'request_id':'other-send'})
+        original=session.send_task
+        session.send_task=lambda *args,**kwargs:(_ for _ in ()).throw(WorkerNotReady('busy'))
+        self.assertTrue(submit_feedback(self.runtime,payload)['queued'])
+        session.send_task=lambda *args,**kwargs:(_ for _ in ()).throw(ValueError('This worker has exited'))
+        drain_feedback(self.runtime)
+        rows=feedback_status(self.runtime,{'request_id':'failed-then-resent'})['submissions']
+        self.assertEqual([(r['request'],r['state'],r['detail']) for r in rows],[('failed-then-resent','failed','This worker has exited')])
+        session.send_task=original
+        self.assertEqual(submit_feedback(self.runtime,payload),{'sent':True,'target_id':session.id,'duplicate':False},'it was never typed, so it can be sent again')
+        self.assertTrue(submit_feedback(self.runtime,payload)['duplicate'],'and once sent, never twice')
+        self.assertEqual(len(session.followups),2)
+
     def test_feedback_terminal_snapshot_and_busy_retry(self):
         from agent_desk.feedback_delivery import submit_feedback
         session=self.terminals.launch({'parent_id':None})

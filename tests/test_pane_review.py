@@ -141,6 +141,21 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual((path, token), ('/api/coordinators/submit-feedback', 'fixture-helper-token'))
         self.assertEqual((body['request_id'], body['target_id'], body['prompt']), ('a' * 64, 'terminal-fixture', event['message']))
 
+    def test_a_queued_submission_is_followed_by_asking_the_desk_about_it(self):
+        self.reply = (200, {'sent': False, 'queued': True, 'target_id': 'terminal-fixture'})
+        event = {'submission_id': 'c' * 64, 'destination': {'session_id': 'terminal-fixture'}, 'message': 'hello'}
+        self.assertTrue(json.loads(self.bridge(event).stdout)['queued'])
+        self.reply = (200, {'submissions': [{'request': 'c' * 64, 'target': 'terminal-fixture', 'state': 'failed', 'detail': 'This worker has exited'},
+                                            {'request': 'c' * 64, 'target': 'terminal-other', 'state': 'sent', 'detail': ''}]})
+        result = self.bridge({'type': 'status', 'submission_id': 'c' * 64, 'destination': {'session_id': 'terminal-fixture'}})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {'submission_id': 'c' * 64, 'session_id': 'terminal-fixture', 'state': 'failed', 'detail': 'This worker has exited'})
+        path, _, body = self.received[-1]
+        self.assertEqual((path, body), ('/api/coordinators/feedback-status', {'request_id': 'c' * 64}), 'a status question never submits')
+        self.reply = (200, {'submissions': []})
+        result = self.bridge({'type': 'status', 'submission_id': 'd' * 64, 'destination': {'session_id': 'terminal-fixture'}})
+        self.assertEqual(json.loads(result.stdout)['state'], 'unknown')
+
     def test_a_refusal_is_not_acknowledged(self):
         self.reply = (400, {'error': 'This worker does not have a supported coding-agent prompt'})
         result = self.bridge({'submission_id': 'b' * 64, 'destination': {'session_id': 'terminal-fixture'}, 'message': 'hello'})

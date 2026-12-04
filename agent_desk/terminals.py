@@ -67,6 +67,15 @@ def pane_environment(parent, terminal_id, token, desk, readouts_dir=None):
     return env
 
 
+# Focus in/out reports (ESC [ I, ESC [ O) that xterm sends an agent with focus reporting on, as Claude has.
+FOCUS_REPORTS = re.compile(rb'(?:\x1b\[[IO])+')
+
+
+def typed(data):
+    """Whether input is something typed, not only focus reports, which an agent need not draw anything for."""
+    return not FOCUS_REPORTS.fullmatch(base64.b64decode(data))
+
+
 def input_event(data):
     if not isinstance(data, str) or len(data) > 90000:
         raise ValueError('Invalid terminal input')
@@ -269,7 +278,7 @@ class TerminalSession:
                         self.cols, self.rows = event['cols'], event['rows']
                         self.redraw_until = time.time() + REDRAW_QUIET
                         if screen:screen.observe('resize',cols=self.cols,rows=self.rows)
-                    elif event.get('op')=='input' and screen:screen.observe('input')
+                    elif event.get('op')=='input' and screen and typed(event['data']):screen.observe('input')
             except (BrokenPipeError, OSError):
                 raise ValueError('This terminal has exited') from None
 

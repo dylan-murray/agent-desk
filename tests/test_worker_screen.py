@@ -5,7 +5,7 @@ import time
 import unittest
 from types import SimpleNamespace
 from agent_desk.worker_screen import WorkerScreen, WorkerNotReady
-from agent_desk.terminals import TerminalSession
+from agent_desk.terminals import TerminalSession, input_event
 
 
 class ScreenTests(unittest.TestCase):
@@ -19,6 +19,21 @@ class ScreenTests(unittest.TestCase):
             if self.screen.failed:self.fail('Screen tracker failed')
             time.sleep(.02)
         self.fail('Screen tracker never caught up')
+    def test_focus_reports_are_not_typing_so_a_send_is_not_held_for_them(self):
+        # Claude turns on focus reporting; leaving its pane (say, to press Send in Review) sends ESC [ O
+        # and Claude draws nothing back. Only real keys wait for the prompt to echo them.
+        self.output(b'\x1b[?1004h\x1b[?2004h'+'❯ '.encode());self.wait();time.sleep(.3)
+        session=TerminalSession.__new__(TerminalSession);session.screen=self.screen;session.launch_profile='claude';session.argv=['claude']
+        session.cols=80;session.rows=24;session.start=0;session.buffer=bytearray()
+        session.lock=threading.RLock();session.input_lock=threading.RLock();session.process=SimpleNamespace(poll=lambda:None,stdin=io.BytesIO())
+        session.send(input_event(base64.b64encode(b'\x1b[O\x1b[I\x1b[O').decode()));self.wait()
+        reserved=[];session.send_task('Review feedback',lambda:reserved.append(True))
+        self.assertEqual(reserved,[True])
+        time.sleep(1.1);self.output(b'\r\n'+'❯ '.encode());self.wait();time.sleep(.3)
+        session.send(input_event(base64.b64encode(b'x').decode()));self.wait()
+        with self.assertRaises(WorkerNotReady):session.send_task('Review feedback',lambda:reserved.append(True))
+        self.assertEqual(reserved,[True])
+
     def test_live_screen_survives_replay_eviction_and_resize(self):
         self.output(b'\r'*(2*1024*1024+1));self.wait()
         self.screen.observe('resize',cols=100,rows=30)
