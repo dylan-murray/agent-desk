@@ -31,6 +31,8 @@ PASSED = {'SUCCESS', 'NEUTRAL', 'SKIPPED'}
 HOSTED = re.compile(r'^(?:[a-z][a-z0-9+.-]*://(?:[^@/]+@)?[^/:@]+|[^@/\s]+@[^:/\s]+:)', re.I)
 VERBS = {'APPROVED': 'approved', 'CHANGES_REQUESTED': 'requested changes on', 'COMMENTED': 'reviewed'}
 JOB_URL = re.compile(r'^https://[^/]+/[\w.-]+/[\w.-]+/actions/runs/\d+/job(?:s)?/(\d+)')
+# A check another GitHub app ran (CodeQL, a linter app): no job log, but a report and line notes.
+CHECK_RUN_URL = re.compile(r'^https://([^/]+)/([\w.-]+)/([\w.-]+)/runs/(\d+)(?:[/?#]|$)')
 PR_LINK = re.compile(r'https://[\w.-]+/[\w.-]+/[\w.-]+/pull/\d+')
 # Hyperlinks a TUI draws (OSC 8) carry the whole address even when the visible text is wrapped.
 OSC8 = re.compile(r'\x1b\]8;[^;\x07\x1b]*;(https://[^\x07\x1b]+)(?:\x07|\x1b\\)')
@@ -139,7 +141,7 @@ def summary(data):
     return {'number': data['number'], 'title': str(data.get('title') or '')[:300], 'url': data['url'],
             'state': 'merged' if state == 'MERGED' else 'closed' if state == 'CLOSED' else 'draft' if data.get('isDraft') else 'open',
             'review': str(data.get('reviewDecision') or '').lower() or None, 'branch': str(data.get('headRefName') or '')[:200] or None,
-            'checks': checks, 'failed': failed[:10], 'total': total, 'logs': any(JOB_URL.match(c['url']) for c in failed)}
+            'checks': checks, 'failed': failed[:10], 'total': total, 'logs': any(JOB_URL.match(c['url']) or CHECK_RUN_URL.match(c['url']) for c in failed)}
 
 
 THREADS = ('query($owner:String!,$name:String!,$number:Int!){repository(owner:$owner,name:$name){pullRequest(number:$number)'
@@ -620,7 +622,8 @@ class PullRequests:
                 pass
 
     def failure_log(self, cwd, repo, terminal, url=None, lines=60):
-        """The failed log tail of the first failing GitHub Actions job on one of this terminal's pull requests."""
+        """What the first failing check on one of this terminal's pull requests has to say: the failed log
+        tail of a GitHub Actions job, or else the report and line notes of a check another app ran."""
         gh = shutil.which('gh')
         status = self.status(repo, terminal)
         candidates = [status, *status['others']] if status else []
@@ -629,12 +632,40 @@ class PullRequests:
             raise ValueError('This pull request has no failing checks')
         check = next((c for c in pr['failed'] if JOB_URL.match(c['url'])), None)
         if not check:
-            raise ValueError('The failing checks are not GitHub Actions jobs, so there is no log to send')
+            report = next((c for c in pr['failed'] if CHECK_RUN_URL.match(c['url'])), None)
+            if not report:
+                raise ValueError('The failing checks are not on GitHub, so there is nothing to send')
+            return dict(check=report['name'], number=pr['number'], url=report['url'], kind='report',
+                        log=self.check_report(gh, repo or cwd, report['url'], lines))
         result = run([gh, 'run', 'view', '--job', JOB_URL.match(check['url']).group(1), '--log-failed'], repo or cwd, 30)
         if result.returncode != 0:
             raise ValueError('GitHub did not return the failed log')
         tail = [STAMP.sub('', line.split('\t', 2)[-1]) for line in result.stdout.splitlines() if line.strip()][-lines:]
-        return dict(check=check['name'], number=pr['number'], url=check['url'], log='\n'.join(tail))
+        return dict(check=check['name'], number=pr['number'], url=check['url'], kind='log', log='\n'.join(tail))
+
+    @staticmethod
+    def check_report(gh, cwd, url, lines):
+        """A check run's title, summary and line notes, as GitHub shows them on the pull request."""
+        host, owner, name, ident = CHECK_RUN_URL.match(url).groups()
+        api = [gh, 'api', *(['--hostname', host] if host != 'github.com' else [])]
+        path = f'repos/{owner}/{name}/check-runs/{ident}'
+
+        def ask(route):
+            result = run([*api, route], cwd, 30)
+            try:
+                return json.loads(result.stdout) if result.returncode == 0 else None
+            except ValueError:
+                return None
+        found = ask(path)
+        if not isinstance(found, dict):
+            raise ValueError('GitHub did not return the check’s report')
+        output = found.get('output') or {}
+        notes = ask(path + '/annotations')
+        text = [line[:500] for key in ('title', 'summary', 'text') for line in str(output.get(key) or '').strip().splitlines()]
+        notes = [f"{n['path']}:{n.get('start_line')} {n.get('title') or ''}: {n.get('message') or ''}".strip()[:500]
+                 for n in notes if isinstance(n, dict) and n.get('path')] if isinstance(notes, list) else []
+        report = text + (['', 'Annotations:', *notes] if notes else [])
+        return '\n'.join(report[:lines * 2]).strip() or 'The check failed without a report.'
 
     def start(self, terminals):
         def loop():
