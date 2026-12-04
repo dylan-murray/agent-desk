@@ -44,7 +44,7 @@ function renderPanePullRequest(view,agent){
   link.setAttribute('aria-label',`Pull request #${pr.number}, ${prStates[pr.state]}`+(checks?`, checks ${prChecks[checks].toLowerCase()}`:'')+(review?`, ${prReviews[review].toLowerCase()}`:'')+(comments?`, ${comments} unresolved comment${comments===1?'':'s'}`:'')+'. Opens the pull request');
   // Sending the log is opt in: it is pasted into the agent's prompt and waits for Enter.
   const send=group.querySelector('.pane-pr-log');send.hidden=!(checks==='failing'&&pr.logs&&view.term);
-  send.title='Paste the failed check’s log into this agent’s prompt';send.setAttribute('aria-label',send.title);
+  send.title='Paste what the failing check reported into this agent’s prompt';send.setAttribute('aria-label',send.title);
   // Another pull request that needs you shows on the segment, so it is not hidden behind the count.
   const more=group.querySelector('.pane-pr-more');more.hidden=!others.length;
   more.classList.toggle('alert',!!alerts);more.innerHTML=(alerts?'<span class="pane-pr-dot"></span>':'')+'+'+others.length;
@@ -91,7 +91,7 @@ function renderPullRequestList(pr,view){
       const {checks,review}=prParts(item),url=escapeHTML(item.url);
       return `<div class="pane-pr-row" data-url="${url}" data-state="${item.state}" data-checks="${checks||''}"><span class="pane-pr-icon">${item.state==='merged'?prIcons.merged:prIcons.pr}</span>`+
         `<a class="pane-pr-row-title" data-role="open" href="${url}" target="_blank" rel="noopener noreferrer" title="Open the pull request"><b>#${escapeHTML(String(item.number))}</b>${escapeHTML(item.title)}</a>`+
-        `<span class="pane-pr-row-actions">${checks==='failing'&&item.logs&&view?.term?`<button type="button" data-role="log" title="Paste the failed check’s log into this agent’s prompt" aria-label="Paste the failed log of #${escapeHTML(String(item.number))} into this agent’s prompt">${prIcons.log}</button>`:''}`+
+        `<span class="pane-pr-row-actions">${checks==='failing'&&item.logs&&view?.term?`<button type="button" data-role="log" title="Paste what the failing check reported into this agent’s prompt" aria-label="Paste what the failing log of #${escapeHTML(String(item.number))} into this agent’s prompt">${prIcons.log}</button>`:''}`+
         `<button type="button" data-role="forget" title="Stop showing this pull request here" aria-label="Stop showing #${escapeHTML(String(item.number))} here">${prIcons.close}</button></span>`+
         `<span class="pane-pr-row-meta">${item.branch?`<code>${escapeHTML(item.branch)}</code>`:''}<span>${prStates[item.state]}</span>${checks?`<span class="pane-pr-checks">${prIcons[checks]}${prChecks[checks]}</span>`:''}${review?`<span class="pane-pr-review" data-review="${review}">${prReviews[review]}</span>`:''}<span class="pane-pr-row-why" title="${item.seen?escapeHTML(new Date(item.seen*1000).toLocaleString()):''}">${item.seen?'printed '+deskSince(item.seen):'this folder’s branch'}</span></span></div>`;
     }).join('');
@@ -123,9 +123,10 @@ async function pastePullRequestFailure(id,button,url){
   button.disabled=true;
   try{
     const failure=await terminalRequest('/api/pull-requests/failure-log',{id,url});
-    view.term.paste(`The CI check "${failure.check}" is failing on pull request #${failure.number} (${failure.url}). The end of its failed log:\n\n${failure.log}\n\nFind the cause and fix it.`);
+    const report=failure.kind==='report';
+    view.term.paste(`The CI check "${failure.check}" is failing on pull request #${failure.number} (${failure.url}). ${report?'What it reported':'The end of its failed log'}:\n\n${failure.log}\n\nFind the cause and fix it.`);
     closePullRequestList();view.term.focus();
-    toast(`Pasted the ${failure.check} log into the prompt. Press Enter to send it.`);
+    toast(`Pasted the ${failure.check} ${report?'report':'log'} into the prompt. Press Enter to send it.`);
   }catch(error){toast(error.message);}
   finally{button.disabled=false;}
 }
