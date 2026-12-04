@@ -1200,7 +1200,12 @@ svg.i{display:block;flex-shrink:0;width:14px;height:14px;fill:none;stroke:curren
 .btn kbd{font:600 10px/1 var(--mono);padding:2px 4px;border:1px solid var(--border-strong);border-radius:4px;color:var(--fg-muted)}
 .ib{display:grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:none;color:var(--fg-muted);cursor:pointer}
 .ib:hover{background:#ffffff0d;color:var(--fg)}.ib.on{background:var(--accent-bg);color:#cfe0f7}
-.tlink{border:0;background:none;padding:0 4px;color:var(--fg-muted);font-size:11.5px;cursor:pointer;white-space:nowrap}.tlink:hover{color:var(--fg)}
+.tlink{display:inline-flex;align-items:center;gap:5px;height:24px;padding:0 8px;border:1px solid var(--border-strong);border-radius:6px;background:none;color:var(--fg-2);font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tlink svg.i{width:12px;height:12px}
+.tlink:hover{border-color:#ffffff38;background:#ffffff08;color:var(--fg)}
+.tlink.danger:hover{border-color:color-mix(in srgb,var(--danger) 42%,transparent);background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
+.tlink.ok:hover{border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 13%,transparent);color:var(--ok)}
+body:not(.tab-notes) .noteshead .tlink{padding:0 7px}body:not(.tab-notes) .noteshead .tlink svg.i{display:none}
 .stat-add{color:var(--add)}.stat-del{color:var(--del)}
 
 /* ---------- PR row ---------- */
@@ -1508,9 +1513,9 @@ tr.composer-row td{background:var(--bg)!important;padding:8px 12px 10px 46px;whi
   <div id="main"></div>
   <aside id="side">
     <div class="noteshead"><h3 id="cnt">Notes</h3><span class="sp"></span>
-      <button class="tlink" id="copy" title="Copy the notes as text (same as --dump)">Copy</button>
-      <button class="tlink" id="cleardone" title="Archive addressed notes, keep the open ones">Clear done</button>
-      <button class="tlink" id="clearall" title="Archive every note and start a new round">Clear all</button></div>
+      <button class="tlink" id="copy" title="Copy the notes as text (same as --dump)"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="8" height="8" rx="1.5"/><path d="M10.5 3.5v-.5c0-.8-.7-1.5-1.5-1.5H4c-.8 0-1.5.7-1.5 1.5v5c0 .8.7 1.5 1.5 1.5h.5"/></svg>Copy</button>
+      <button class="tlink ok" id="cleardone" title="Archive addressed notes, keep the open ones"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5"/></svg>Clear done</button>
+      <button class="tlink danger" id="clearall" title="Archive every note and start a new round"><svg class="i" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3c0-.3.2-.5.5-.5h2c.3 0 .5.2.5.5v1.5M4 4.5l.7 8.6c0 .5.5.9 1 .9h4.6c.5 0 1-.4 1-.9l.7-8.6"/></svg>Clear all</button></div>
     <div class="filters" id="filters"></div>
     <div id="roundreplies"></div>
     <div id="notes"></div>
