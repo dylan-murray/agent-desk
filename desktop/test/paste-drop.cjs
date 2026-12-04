@@ -21,13 +21,15 @@ async function until(check, message) {for (let i = 0; i < 200; i++) {if (await c
 const images = () => fs.existsSync(imageFolder) ? fs.readdirSync(imageFolder).filter(name => name.endsWith('.png')).sort() : [];
 const input = file => fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : '';
 const wrapped = value => '\x1b[200~' + value + '\x1b[201~';
+const backend = () => new Backend({dataDir: path.join(profile, 'data'), source: root, python, node: process.execPath, env});
 async function open() {
   electron = await _electron.launch({executablePath: require('../node_modules/electron'), args: [path.join(root, 'desktop')], env});
   await electron.evaluate(({app}) => process.prependListener('uncaughtException', error => {console.error(error.stack);app.exit(1);}));
   page = await electron.firstWindow();page.setDefaultTimeout(10000);page.on('pageerror', error => errors.push(error.message));
-  await page.waitForFunction(() => document.querySelector('#sync-status')?.textContent.includes('Connected'));
+  // A cold first start on a CI runner can outlast the 10s step timeout; smoke.cjs allows the same.
+  await page.waitForFunction(() => document.querySelector('#sync-status')?.textContent.includes('Connected'), null, {timeout: 30000});
   await page.waitForLoadState('load');
-  manager = new Backend({dataDir: path.join(profile, 'data'), source: root, python, node: process.execPath, env});manager.loadRecord();
+  manager = backend();manager.loadRecord();
 }
 async function quit() {
   await electron.evaluate(({dialog}) => {
@@ -303,9 +305,12 @@ async function holdInput(id) {
   if (page && !page.isClosed()) console.error('Fixture pane notices:', await page.locator('.pane-connection').allTextContents().catch(() => []));
   process.exitCode = 1;
 }).finally(async () => {
+  // A start that never connected has no manager yet, but its backend may be running; an app that will not
+  // exit keeps this process, and the job, alive until the job's time limit.
+  try {manager ||= backend();} catch {}
   if (manager && fs.existsSync(manager.recordPath)) await manager.shutdown().catch(() => {});
-  if (electron?.process().exitCode === null) {
-    await electron.evaluate(({app}) => app.exit(0)).catch(() => {});
-  }
+  const running = () => electron && electron.process().exitCode === null && electron.process().signalCode === null;
+  if (running()) await Promise.race([electron.evaluate(({app}) => app.exit(0)).catch(() => {}), new Promise(resolve => setTimeout(resolve, 5000))]);
+  if (running()) electron.process().kill('SIGKILL');
   console.log('Fixture:', base);
 });
