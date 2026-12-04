@@ -26,6 +26,7 @@ except ImportError:
     fcntl = None
 
 WATCHER_STALE_SECONDS = 6.0
+WAITING = "Waiting for {name} to finish its turn. Your feedback goes in as soon as its prompt is free."
 
 
 class NoRedirect(HTTPRedirectHandler):
@@ -364,6 +365,8 @@ class Feedback:
                 "SELECT * FROM submissions WHERE skill=? AND target=? AND destination=? ORDER BY created DESC LIMIT 1",
                 (self.skill, str(self.target), self.identity()),
             ).fetchone()
+        if row and row[4] == "waiting" and self.destination["adapter"] == "command":
+            row = self.follow(row)
         result = {
             "destination": self.public_destination(),
             "submission": self.public(row) if row else None,
@@ -371,6 +374,39 @@ class Feedback:
         if self.destination["adapter"] == "watch":
             result["watching"] = watcher_alive(self.skill, self.target)
         return result
+
+    def follow(self, row):
+        """Ask the host bridge what became of a submission it queued for a busy agent. Only a bridge
+        that said it queued one is asked, so a bridge that knows nothing of status never sees this."""
+        try:
+            p = subprocess.run(
+                self.destination["command"],
+                input=json.dumps({"type": "status", "submission_id": row[0], "destination": self.public_destination()}),
+                capture_output=True,
+                text=True,
+                timeout=12,
+                cwd=self.target if self.target.is_dir() else self.target.parent,
+            )
+            ack = json.loads(p.stdout) if p.returncode == 0 else None
+        except (OSError, ValueError, subprocess.TimeoutExpired):
+            return row
+        if not isinstance(ack, dict) or ack.get("submission_id") != row[0]:
+            return row
+        detail = ack.get("detail") if isinstance(ack.get("detail"), str) and ack.get("detail").strip() else ""
+        outcome = {
+            "sent": ("queued", None),
+            "failed": ("failed", f"{detail.rstrip('.') or 'It could not be delivered'}. Feedback is saved."),
+            "cancelled": ("failed", "It was cancelled before delivery. Feedback is saved."),
+            "uncertain": ("uncertain", "Delivery was interrupted. Check the destination before resending."),
+        }.get(ack.get("state"))
+        if not outcome:
+            return row
+        with self.db() as db:
+            db.execute(
+                "UPDATE submissions SET state=?,error=? WHERE id=? AND state='waiting'",
+                (*outcome, row[0]),
+            )
+            return db.execute("SELECT * FROM submissions WHERE id=?", (row[0],)).fetchone()
 
     def identity(self):
         # Credentials are deliberately absent; a route change must not reuse another recipient's record.
@@ -412,34 +448,41 @@ class Feedback:
                 previous = db.execute(
                     "SELECT * FROM submissions WHERE id=?", (sid,)
                 ).fetchone()
-                if previous:
+                if previous and not self.resendable(previous[4]):
                     return self.public(previous)
-                fd, tmp = tempfile.mkstemp(prefix=".snapshot-", dir=self.root)
-                try:
-                    with os.fdopen(fd, "w") as f:
-                        f.write(raw + "\n")
-                        f.flush()
-                        os.fsync(f.fileno())
-                    os.replace(tmp, path)
-                finally:
-                    if os.path.exists(tmp):
-                        os.unlink(tmp)
-                db.execute(
-                    "INSERT INTO submissions VALUES(?,?,?,?,?,?,?,?,?)",
-                    (
-                        sid,
-                        self.skill,
-                        str(self.target),
-                        self.identity(),
-                        "sending",
-                        str(path),
-                        prompt,
-                        None,
-                        time.time(),
-                    ),
-                )
-            # Reserve durably before delivery. A crash/timeout cannot silently trigger an automatic resend.
-            if self.on_submit:
+                if previous:
+                    db.execute(
+                        "UPDATE submissions SET state='sending',error=NULL WHERE id=?",
+                        (sid,),
+                    )
+                else:
+                    fd, tmp = tempfile.mkstemp(prefix=".snapshot-", dir=self.root)
+                    try:
+                        with os.fdopen(fd, "w") as f:
+                            f.write(raw + "\n")
+                            f.flush()
+                            os.fsync(f.fileno())
+                        os.replace(tmp, path)
+                    finally:
+                        if os.path.exists(tmp):
+                            os.unlink(tmp)
+                    db.execute(
+                        "INSERT INTO submissions VALUES(?,?,?,?,?,?,?,?,?)",
+                        (
+                            sid,
+                            self.skill,
+                            str(self.target),
+                            self.identity(),
+                            "sending",
+                            str(path),
+                            prompt,
+                            None,
+                            time.time(),
+                        ),
+                    )
+            # Reserve durably before delivery. A crash/timeout cannot silently trigger an automatic resend; only
+            # the reviewer pressing Send again resends, and that is the same round, not a new one.
+            if self.on_submit and not previous:
                 self.on_submit()
             envelope = {
                 **snapshot,
@@ -473,6 +516,14 @@ class Feedback:
                     "SELECT * FROM submissions WHERE id=?", (sid,)
                 ).fetchone()
             return self.public(row)
+
+    def resendable(self, state):
+        # Agent Desk takes each submission ID once: resending one it already has is acknowledged, never typed again.
+        # Other routes resend only what certainly never left.
+        return state == "failed" or (
+            state in ("uncertain", "sending")
+            and self.destination["adapter"] in ("command", "agent-desk")
+        )
 
     def deliver(self, event):
         route = self.destination
@@ -561,6 +612,8 @@ class Feedback:
                     "uncertain",
                     "The host bridge did not acknowledge this submission and session.",
                 )
+            if ack.get("queued") is True:
+                return "waiting", WAITING.format(name=route["name"])
             return "queued", None
         token = os.environ.get("AGENT_DESK_TOKEN")
         if not token:
@@ -697,6 +750,16 @@ WIDGET = r"""<style>
 #gc-feedback .gc-actions{display:flex;gap:8px}#gc-feedback small{color:#aebdca}
 body:has(#gc-feedback){padding-bottom:72px}
 #gc-inline [hidden]{display:none!important}#gc-inline{margin:8px 0 0;font-size:12px;line-height:1.4;color:var(--fg-muted,#8b949e)}#gc-inline p{margin:0 0 6px;overflow-wrap:anywhere}#gc-inline textarea{width:100%;box-sizing:border-box;min-height:80px;margin-top:6px;font:12px/1.4 monospace}
+#gc-inline .gc-sr{position:absolute!important;width:1px;height:1px;margin:-1px!important;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+#send .gc-state{display:none}
+#send[data-gc] .gc-state{display:inline-block;flex:none;width:13px;height:13px;margin-right:6px;box-sizing:border-box;border-radius:50%}
+#send[data-gc=sending] .gc-state,#send[data-gc=waiting] .gc-state{width:12px;height:12px;border:1.5px solid currentColor;border-right-color:transparent;animation:gc-spin .7s linear infinite}
+#send[data-gc=sent] .gc-state{background:#30a46c url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 6.3 5.1 8.3 9 3.9' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat}
+#send[data-gc=failed] .gc-state{background:#e5484d url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M4 4l4 4M8 4 4 8' fill='none' stroke='white' stroke-width='1.7' stroke-linecap='round'/%3E%3C/svg%3E") center/11px no-repeat}
+@keyframes gc-spin{to{transform:rotate(360deg)}}
+#send[data-gc=waiting] .gc-state{animation-duration:1.4s;opacity:.85}
+#send[data-gc=waiting]{cursor:progress;opacity:.55}
+@media(prefers-reduced-motion:reduce){#send[data-gc=sending] .gc-state,#send[data-gc=waiting] .gc-state{animation-duration:1.8s}}
 @media print{#gc-feedback{display:none}}
 </style>
 <details id="gc-feedback"><summary><strong id="gc-destination">Feedback</strong><span>⌃</span></summary>
@@ -710,16 +773,28 @@ body:has(#gc-feedback){padding-bottom:72px}
  const endpoint=name=>new URL('./_ground-control/'+name,location.href).href;
  let current=null,busy=false;
  let poll=null;
- function show(s){current=s;status.textContent=s.state==='queued'?'Queued for '+dest.name+'.':s.state==='sending'?'Delivery was interrupted. Check the destination before resending.':s.error||'Feedback saved.';copy.hidden=false;prompt.value=s.prompt;clearTimeout(poll);if(s.state==='waiting')poll=setTimeout(refresh,3000);}
+ function show(s,fresh){const was=current&&current.id===s.id?current.state:null;current=s;status.textContent=s.state==='queued'?'Queued for '+dest.name+'.':s.state==='sending'?'Delivery was interrupted. Check the destination before resending.':s.error||'Feedback saved.';status.title=status.textContent;copy.hidden=!copy.isConnected;prompt.value=s.prompt;clearTimeout(poll);
+  const bad=['failed','uncertain','sending'].includes(s.state);
+  mark(s.state==='queued'?(fresh||was==='waiting'?'sent':null):bad?'failed':s.state==='waiting'?'waiting':null,bad||s.state==='waiting'?status.textContent:'');if(s.state==='waiting')poll=setTimeout(refresh,3000);}
  function idle(s){status.textContent=dest.adapter==='manual'?'Save feedback, then copy it back to your agent.':dest.adapter==='watch'?(s.watching?dest.name+' is watching for feedback.':dest.name+' isn\u2019t watching yet. Submitting saves your notes for when it starts.'):'';}
  function refresh(){return fetch(endpoint('status'),{headers}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(s=>{if(busy)return;if(s.submission)show(s.submission);else idle(s);}).catch(()=>{status.textContent='Could not load delivery status.';}).finally(()=>{if(dest.adapter==='watch'){clearTimeout(poll);poll=setTimeout(refresh,4000);}});}
- async function send(){if(busy)return;busy=true;const own=document.getElementById('send');button.disabled=true;if(own)own.disabled=true;box.open=true;status.textContent='Sending…';
+ // A tool that hosts the status inline shows it on its own Send button: a spinner while sending, a check
+ // once delivered, and a red mark with the reason on hover when it failed. Pressing Send again resends.
+ let marked=null;
+ function mark(state,reason){const own=document.getElementById('send');if(!own||!own.querySelector('.gc-state'))return;clearTimeout(marked);
+  if(state)own.dataset.gc=state;else delete own.dataset.gc;
+  const label=own.dataset.label,waiting=state==='waiting';own.disabled=waiting||state==='sending';
+  // A host page may re-enable its own button when it redraws; a waiting send still takes no second press.
+  if(waiting)own.setAttribute('aria-disabled','true');else own.removeAttribute('aria-disabled');
+  own.title=reason?reason+(waiting?'':' Press to send again.'):label;own.setAttribute('aria-label',reason?label+(waiting?'. '+reason:'. Not sent: '+reason):label);
+  if(state==='sent')marked=setTimeout(()=>mark(null),2500);}
+ async function send(){if(busy||document.getElementById('send')?.dataset.gc==='waiting')return;busy=true;const own=document.getElementById('send');button.disabled=true;if(own)own.disabled=true;box.open=true;status.textContent='Sending…';mark('sending');
  try{
   // Existing annotation editors debounce saves by 400ms. Let them flush, then await the requests.
   await new Promise(r=>setTimeout(r,500));await Promise.allSettled([...GC_PENDING]);
   if(GC_SAVE_ERROR)throw Error('An annotation save failed. Reload and verify the note before submitting.');
-  const response=await fetch(endpoint('submit'),{method:'POST',headers,body:'{}'});if(!response.ok)throw Error('Submission failed (HTTP '+response.status+'). Your notes are preserved.');const result=await response.json();show(result);if(result.state==='queued'&&box.isConnected){box.open=false;document.getElementById('gc-destination').textContent='Feedback queued → '+dest.name;}
- }catch(e){status.textContent=e.message;}finally{busy=false;button.disabled=false;if(own)own.disabled=false;}}
+  const response=await fetch(endpoint('submit'),{method:'POST',headers,body:'{}'});if(!response.ok)throw Error('Submission failed (HTTP '+response.status+'). Your notes are preserved.');const result=await response.json();show(result,true);if(result.state==='queued'&&box.isConnected){box.open=false;document.getElementById('gc-destination').textContent='Feedback queued → '+dest.name;}
+ }catch(e){status.textContent=e.message;mark('failed',e.message);}finally{busy=false;button.disabled=false;if(own)own.disabled=own.dataset.gc==='waiting';}}
  button.onclick=send;
  copy.onclick=async()=>{try{await navigator.clipboard.writeText(current.prompt);status.textContent='Prompt copied. Paste it into '+dest.name+'.';}catch{prompt.hidden=false;prompt.select();}};
  refresh();
@@ -727,6 +802,7 @@ body:has(#gc-feedback){padding-bottom:72px}
  // (#gc-inline) gets it there and loses the floating box, which would only repeat the button.
  const oldStatus=document.getElementById('sent');if(oldStatus)oldStatus.hidden=true;
  const legacy=document.getElementById('send');if(legacy){legacy.textContent=dest.adapter==='manual'?button.textContent:'Send';if(dest.adapter!=='manual'){const to=document.createElement('span');to.className='gc-to';to.textContent=' to '+dest.name;legacy.append(to);}legacy.title='Send the open notes to '+dest.name;legacy.onclick=send;
-  const slot=document.getElementById('gc-inline');if(slot){copy.className=legacy.className.replace(/\b(primary|wide)\b/g,'').trim();slot.append(status,copy,prompt);box.remove();}}
+  const slot=document.getElementById('gc-inline');if(slot){const state=document.createElement('span');state.className='gc-state';state.setAttribute('aria-hidden','true');legacy.prepend(state);legacy.dataset.label=legacy.title;
+   status.className='gc-sr';slot.append(status);box.remove();}}
 })();
 </script>"""

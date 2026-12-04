@@ -27,7 +27,10 @@ def feedback_status(runtime, payload):
     with runtime.lock:
         _schema(runtime)
         with runtime.db() as db:
-            rows=[dict(r) for r in db.execute('SELECT request,target,state,created,detail FROM feedback_submissions ORDER BY created DESC LIMIT 100')]
+            if isinstance(payload.get('request_id'),str):
+                rows=[dict(r) for r in db.execute('SELECT request,target,state,created,detail FROM feedback_submissions WHERE request=?',(payload['request_id'],))]
+            else:
+                rows=[dict(r) for r in db.execute('SELECT request,target,state,created,detail FROM feedback_submissions ORDER BY created DESC LIMIT 100')]
     for row in rows:
         with runtime.db() as db:digest=db.execute('SELECT digest FROM feedback_submissions WHERE request=?',(row['request'],)).fetchone()[0]
         try:
@@ -44,6 +47,13 @@ def cancel_feedback(runtime, payload):
             changed=db.execute("UPDATE feedback_submissions SET state='cancelled',detail='Cancelled before delivery' WHERE request=? AND state='queued'", (payload.get('request_id'),)).rowcount
         if not changed: raise ValueError('Only waiting submissions can be cancelled; refresh delivery status')
     return {'cancelled': True}
+
+
+# An agent terminal that starts another records itself as the parent too, and a parent can close or go away.
+# Only an open coordinator assigns and tracks its workers' fixes; any other parent leaves the worker reachable.
+def _open_coordinator(runtime,identity):
+    try:return not runtime.get(identity)['closed']
+    except ValueError:return False
 
 
 def submit_feedback(runtime,payload,report=''):
@@ -66,6 +76,10 @@ def submit_feedback(runtime,payload,report=''):
             if previous['digest']!=digest:raise ValueError('This submission ID was already used for different feedback')
             if previous['state']=='sent':return {'sent':True,'target_id':target,'duplicate':True}
             if previous['state']=='queued':return {'sent':False,'queued':True,'target_id':target,'duplicate':True}
+        # A send that failed or was cancelled while it waited was never typed, so sending it again starts over.
+        if previous and previous['state'] in ('failed','cancelled'):
+            with runtime.db() as db:db.execute("DELETE FROM feedback_submissions WHERE request=? AND state IN ('failed','cancelled')",(request,))
+        elif previous:
             raise ValueError('Delivery was interrupted after submission began. Check the agent terminal before sending again')
         try:coordinator=runtime.get(target)
         except ValueError:coordinator=None
@@ -78,7 +92,7 @@ def submit_feedback(runtime,payload,report=''):
             runtime.message({'id':target,'request_id':'feedback-'+request,'text':instruction+report+'Use recall to read '+reference+' (and subsequent pages if present).\nSubmission: '+request})
         else:
             session=runtime.terminals.get(target)
-            if session.parent_id:raise ValueError('Send this feedback to the worker’s coordinator so it can assign and track the fixes')
+            if session.parent_id and _open_coordinator(runtime,session.parent_id):raise ValueError('Send this feedback to the worker’s coordinator so it can assign and track the fixes')
             folder=runtime.path.parent/'feedback-submissions';folder.mkdir(mode=0o700,parents=True,exist_ok=True)
             path=folder/(digest+'.json')
             if not path.exists():
@@ -120,7 +134,7 @@ def drain_feedback(runtime,delivered=None):
         for item in queued:
             try:
                 session=runtime.terminals.get(item['target'])
-                if session.parent_id:
+                if session.parent_id and _open_coordinator(runtime,session.parent_id):
                     raise ValueError('Target is now owned by a coordinator')
                 path=runtime.path.parent/'feedback-submissions'/(item['digest']+'.json')
                 prompt=item['prompt'] or ('Implement the Agent Desk annotations in this UTF-8 JSON file: '+str(path.resolve())+
