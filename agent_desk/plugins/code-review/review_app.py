@@ -2003,12 +2003,13 @@ const prMenu=$('#pr-menu');
 function closePrMenu(){prMenu.hidden=true;$('#prpick')?.setAttribute('aria-expanded','false');}
 function openPrMenu(e){e.stopPropagation();if(!prMenu.hidden)return closePrMenu();
  const home=prState.pr&&prState.pr.url,current=(prView||prState.pr||{}).url;
- prMenu.innerHTML='<div class="mh">This terminal&#39;s pull requests</div>'+prChoices().map(p=>{const st=[p.url===home&&'checked out',p.comments&&`${p.comments} comment${p.comments===1?'':'s'}`].filter(Boolean).join(' · ');
+ const work=home?'':`<button role="menuitemradio" aria-checked="${!current}" data-url=""><span class="ck">${current?'':ICONS.check}</span><span class="num"></span><span class="t">Checked-out work</span><span class="st">no pull request</span></button>`;
+ prMenu.innerHTML='<div class="mh">This terminal&#39;s pull requests</div>'+work+prChoices().map(p=>{const st=[p.url===home&&'checked out',p.comments&&`${p.comments} comment${p.comments===1?'':'s'}`].filter(Boolean).join(' · ');
   return `<button role="menuitemradio" aria-checked="${p.url===current}" data-url="${esc(p.url)}"><span class="ck">${p.url===current?ICONS.check:''}</span><span class="num">#${p.number}</span><span class="t">${esc(p.title||p.branch||'')}</span><span class="st${p.comments?' amb':''}">${esc(st)}</span></button>`;}).join('');
  const r=e.currentTarget.getBoundingClientRect();prMenu.hidden=false;e.currentTarget.setAttribute('aria-expanded','true');
  prMenu.style.top=(r.bottom+6)+'px';prMenu.style.left=Math.max(8,Math.min(r.right-prMenu.offsetWidth,innerWidth-prMenu.offsetWidth-8))+'px';
  prMenu.querySelector('[aria-checked=true]')?.focus();}
-prMenu.onclick=e=>{const b=e.target.closest('button[data-url]');if(!b)return;e.stopPropagation();closePrMenu();selectPr(b.dataset.url===(prState.pr&&prState.pr.url)?null:b.dataset.url);};
+prMenu.onclick=e=>{const b=e.target.closest('button[data-url]');if(!b)return;e.stopPropagation();closePrMenu();selectPr(!b.dataset.url||b.dataset.url===(prState.pr&&prState.pr.url)?null:b.dataset.url);};
 document.addEventListener('click',e=>{if(!prMenu.hidden&&!prMenu.contains(e.target))closePrMenu();});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!prMenu.hidden){closePrMenu();$('#prpick')?.focus();}});
 async function selectPr(url){if(url===((prView&&prView.url)||null))return;
@@ -2029,7 +2030,7 @@ function renderPr(req,branchPr,draft){const el=$('#prstate');if(!el)return;prSta
  const gh=notes.filter(a=>a.gh_id),seen=ghSeen(),fresh=gh.filter(a=>!seen.has(a.gh_id));
  const key=JSON.stringify([req,pr,draft&&draft.rev,gh.length,fresh.length,choices.map(c=>c.url+':'+c.comments)]);if(el.dataset.key===key)return;el.dataset.key=key;
  const place=html=>{el.innerHTML=html;};
- const pick=choices.length>1?`<button class="prpick" id="prpick" aria-haspopup="menu" aria-expanded="false" title="Switch to another of this terminal's pull requests" aria-label="Switch pull request"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>`:'';
+ const pick=choices.length>(branchPr&&branchPr.url?1:0)?`<button class="prpick" id="prpick" aria-haspopup="menu" aria-expanded="false" title="Switch to another of this terminal's pull requests" aria-label="Switch pull request"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>`:'';
  if(pr&&pr.url){const m=/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(pr.url)||[];
   const label=pr.title?`<span class="prtitle">${esc(pr.title)}</span><span class="prnum">#${m[2]||''}</span>`:`<span class="prtitle">${m[1]?esc(m[1])+'#'+m[2]:esc(pr.url.replace(/^https?:\/\/(www\.)?/,''))}</span>`;
   const host=hostOf(pr.url),said=`${gh.length} ${host} comment${gh.length===1?'':'s'}`;
@@ -2045,7 +2046,7 @@ function renderPr(req,branchPr,draft){const el=$('#prstate');if(!el)return;prSta
  if(req&&req.n&&req.stage==='open'){place(`<span class="pending">Description rev ${req.rev} approved · waiting for the agent to open the PR…</span>`);return;}
  if(req&&req.n&&draft){place(`<button class="ready">PR description rev ${draft.rev} is ready to review</button>`);el.querySelector('.ready').onclick=()=>{setTab('changes');$('#prdraft').scrollIntoView({behavior:'smooth',block:'start'});};return;}
  if(req&&req.n){place(`<span class="pending">Approved · waiting for the agent to draft the PR description…</span>`);return;}
- place('<span class="pending">No pull request yet</span>');}
+ place('<span class="pending">No pull request yet</span>'+pick);$('#prpick')?.addEventListener('click',openPrMenu);}
 let reviewersRunning={},reviewerState={};
 const opinionMenu=$('#opinion-menu');
 function openOpinion(show){opinionMenu.hidden=!show;$('#codex').setAttribute('aria-expanded',String(show));if(show)opinionMenu.querySelector('button:not(:disabled)')?.focus();}
