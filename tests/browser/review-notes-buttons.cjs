@@ -1,5 +1,5 @@
 // The bundled code review's Copy, Clear done and Clear all read as buttons: each has an outline and, in
-// the Notes tab, an icon. Clear all turns red on hover, and the row stays on one line beside the Notes
+// the Notes tab, an icon. Clear done turns green and Clear all red on hover, and the row stays on one line beside the Notes
 // heading in the tab down to 390px and in the 300px column beside the diff, where the icons give way.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -70,6 +70,9 @@ let server, browser;
   const hot = await page.locator('#clearall').evaluate(b => getComputedStyle(b).color);
   assert.notEqual(hot, quiet);assert.equal(hot, 'rgb(230, 103, 103)', 'Clear all turns red on hover: it archives everything');
   await page.locator('.noteshead').screenshot({path: evidence('review-notes-buttons-clearall-hover.png')});
+  await page.hover('#cleardone');await page.waitForTimeout(200);
+  assert.equal(await page.locator('#cleardone').evaluate(b => getComputedStyle(b).color), 'rgb(95, 185, 142)', 'Clear done turns green on hover');
+  await page.locator('.noteshead').screenshot({path: evidence('review-notes-buttons-cleardone-hover.png')});
   await page.click('#cleardone');await page.waitForFunction(() => document.querySelectorAll('#notes [data-id]').length === 1, null, {timeout: 5000}).catch(() => {});
   const left = JSON.parse(fs.readFileSync(notes, 'utf8')).annotations.map(a => [a.id, a.status]);
   assert.deepEqual(left.filter(([, s]) => s !== 'archived'), [[2, 'open']], 'Clear done still archives the addressed note and keeps the open one');
