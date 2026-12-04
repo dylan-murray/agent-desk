@@ -1222,7 +1222,9 @@ body:not(.tab-notes) .noteshead .tlink{padding:0 7px}body:not(.tab-notes) .notes
 #prstate .sync{display:inline-flex;align-items:center;gap:5px;flex:none;height:22px;padding:0 7px;border:1px solid transparent;border-radius:6px;background:none;color:var(--fg-muted);font-size:11.5px;font-variant-numeric:tabular-nums;cursor:pointer}
 #prstate .sync:hover{border-color:var(--border-strong);color:var(--fg)}#prstate .sync svg.i{display:block;width:12px;height:12px;color:currentColor}#prstate .sync .rf{margin-left:1px}#prstate .sync:disabled .rf{animation:spin 1s linear infinite}
 #prstate .sep{width:1px;height:14px;background:var(--border-strong)}
-#prstate svg.i{color:#b9b0f5}
+#prstate .prico{display:inline-flex;flex:none;color:var(--fg-muted)}#prstate .prico svg.i{color:currentColor}
+#prstate .prico[data-tone=open]{color:var(--good)}#prstate .prico[data-tone=draft]{color:var(--fg-muted)}#prstate .prico[data-tone=merged]{color:#b9b0f5}
+#prstate .prico[data-tone=closed],#prstate .prico[data-tone=failing]{color:var(--danger)}
 #prstate .ghc{color:var(--fg-muted)}
 #prstate .newc{height:20px;padding:0 8px;border:0;border-radius:10px;background:#d9a34c26;color:var(--amber);font-size:11px;font-weight:600;cursor:pointer}
 #prstate .newc:hover{background:#d9a34c3a}
@@ -1233,15 +1235,15 @@ body:not(.tab-notes) .noteshead .tlink{padding:0 7px}body:not(.tab-notes) .notes
 #prstate .prpick:hover,#prstate .prpick[aria-expanded=true]{background:#ffffff12;color:var(--fg)}
 #prstate .prpick svg{width:12px;height:12px;fill:none;stroke:currentColor;stroke-width:1.6}
 #meta.away{color:var(--amber)}
-#pr-menu{position:fixed;z-index:60;width:330px;max-width:calc(100vw - 16px);padding:5px;border:1px solid var(--border-strong);border-radius:10px;background:var(--raised);box-shadow:0 14px 40px #000a}
+#pr-menu{position:fixed;z-index:60;width:440px;max-height:calc(100vh - 16px);overflow:auto;max-width:calc(100vw - 16px);padding:5px;border:1px solid var(--border-strong);border-radius:10px;background:var(--raised);box-shadow:0 14px 40px #000a}
 #pr-menu[hidden]{display:none}
 #pr-menu .mh{padding:6px 8px 7px;color:var(--fg-muted);font-size:11px}
-#pr-menu button{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:6px;background:none;color:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+#pr-menu button{display:flex;align-items:flex-start;gap:8px;width:100%;min-height:32px;padding:7px 8px;border:0;border-radius:6px;background:none;color:inherit;font-size:12.5px;text-align:left;cursor:pointer}
 #pr-menu button:hover,#pr-menu button:focus-visible{background:#ffffff0d;outline:0}
-#pr-menu .ck{display:inline-grid;place-items:center;flex:none;width:14px;color:var(--accent)}
-#pr-menu .num{flex:none;color:var(--fg-muted);font:11.5px var(--mono)}
-#pr-menu .t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#pr-menu .st{flex:none;color:var(--fg-muted);font-size:11px}
+#pr-menu .ck{display:inline-grid;place-items:center;flex:none;width:14px;height:18px;color:var(--accent)}
+#pr-menu .num{flex:none;color:var(--fg-muted);font:11.5px/18px var(--mono)}
+#pr-menu .t{flex:1;min-width:0;line-height:18px;overflow-wrap:anywhere}
+#pr-menu .st{flex:none;color:var(--fg-muted);font-size:11px;line-height:18px}
 #pr-menu .st.amb{color:var(--amber)}
 
 /* ---------- tabs ---------- */
@@ -1992,15 +1994,22 @@ function markGhSeen(){if(!model)return;const seen=ghSeen();let changed=false;for
  if(!changed)return;try{localStorage.setItem('ra-gh-seen:'+model.repo,JSON.stringify([...seen]));}catch(e){}renderPr(prState.req,prState.pr,prState.draft);}
 // The terminal's pull requests come from the desk page that shows this review in a pane; the desk already
 // watches them for its PR chip. Another one than the checked-out branch's is read from Git, not checked out.
-let deskPrs=[],prView=null,repoSlugs=[],deskHidden=[];
+let deskPrs=[],prView=null,repoSlugs=[],deskHidden=[],deskStates={};
 const slugOf=url=>((/github\.com\/([^/]+\/[^/]+)\/pull\//.exec(url||'')||[])[1]||'').toLowerCase();
 addEventListener('message',e=>{
  if(e.source!==parent||parent===window||e.data?.agentDesk!=='pull-requests'||!Array.isArray(e.data.prs))return;
  deskPrs=e.data.prs.filter(p=>p&&typeof p.url==='string'&&/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+$/.test(p.url)).slice(0,20)
   .map(p=>({url:p.url,number:+p.url.split('/').pop(),title:String(p.title||'').slice(0,200),branch:String(p.branch||'').slice(0,200),comments:Number.isInteger(p.comments)?p.comments:0}));
+ deskStates=Object.fromEntries((Array.isArray(e.data.states)?e.data.states:[]).filter(p=>p&&typeof p.url==='string'&&PR_STATES[p.state]).slice(0,40)
+  .map(p=>[p.url,{state:p.state,checks:p.checks==='failing'?'failing':null}]));
  deskHidden=(Array.isArray(e.data.hidden)?e.data.hidden:[]).filter(u=>typeof u==='string').slice(0,200);
  if(prView&&deskHidden.includes(prView.url))selectPr(null);
  renderPr(prState.req,prState.pr,prState.draft);});
+// The PR icon is GitHub's colors for the state the desk last saw: green open, grey draft, purple merged, red closed,
+// and red while an open one's checks fail. Without the desk it stays neutral rather than guess.
+const PR_STATES={open:'Open',draft:'Draft',merged:'Merged',closed:'Closed'};
+function prTone(url){const s=deskStates[url];if(!s)return ['','Pull request'];
+ return s.checks==='failing'&&(s.state==='open'||s.state==='draft')?['failing',PR_STATES[s.state]+' · checks failing']:[s.state,PR_STATES[s.state]];}
 function prChoices(){const home=prState.pr&&prState.pr.url,list=deskPrs.filter(p=>repoSlugs.includes(slugOf(p.url)));
  if(home&&list.length&&!list.some(p=>p.url===home))list.unshift({url:home,number:+home.split('/').pop(),title:'',branch:'',comments:0});
  if(prView&&!list.some(p=>p.url===prView.url)&&!deskHidden.includes(prView.url))list.push({...prView,comments:0});return list;}
@@ -2010,7 +2019,7 @@ function openPrMenu(e){e.stopPropagation();if(!prMenu.hidden)return closePrMenu(
  const home=prState.pr&&prState.pr.url,current=(prView||prState.pr||{}).url;
  const work=home?'':`<button role="menuitemradio" aria-checked="${!current}" data-url=""><span class="ck">${current?'':ICONS.check}</span><span class="num"></span><span class="t">Checked-out work</span><span class="st">no pull request</span></button>`;
  prMenu.innerHTML='<div class="mh">This terminal&#39;s pull requests</div>'+work+prChoices().map(p=>{const st=[p.url===home&&'checked out',p.comments&&`${p.comments} comment${p.comments===1?'':'s'}`].filter(Boolean).join(' · ');
-  return `<button role="menuitemradio" aria-checked="${p.url===current}" data-url="${esc(p.url)}"><span class="ck">${p.url===current?ICONS.check:''}</span><span class="num">#${p.number}</span><span class="t">${esc(p.title||p.branch||'')}</span><span class="st${p.comments?' amb':''}">${esc(st)}</span></button>`;}).join('');
+  return `<button role="menuitemradio" aria-checked="${p.url===current}" data-url="${esc(p.url)}" title="${esc('#'+p.number+' '+(p.title||p.branch||''))}"><span class="ck">${p.url===current?ICONS.check:''}</span><span class="num">#${p.number}</span><span class="t">${esc(p.title||p.branch||'')}</span><span class="st${p.comments?' amb':''}">${esc(st)}</span></button>`;}).join('');
  const r=e.currentTarget.getBoundingClientRect();prMenu.hidden=false;e.currentTarget.setAttribute('aria-expanded','true');
  prMenu.style.top=(r.bottom+6)+'px';prMenu.style.left=Math.max(8,Math.min(r.right-prMenu.offsetWidth,innerWidth-prMenu.offsetWidth-8))+'px';
  prMenu.querySelector('[aria-checked=true]')?.focus();}
@@ -2033,14 +2042,15 @@ function renderPr(req,branchPr,draft){const el=$('#prstate');if(!el)return;prSta
  const pr=prView||branchPr,choices=prChoices();
  $('#openpr').hidden=!!(pr&&pr.url)||!!(req&&req.n);
  const gh=notes.filter(a=>a.gh_id),seen=ghSeen(),fresh=gh.filter(a=>!seen.has(a.gh_id));
- const key=JSON.stringify([req,pr,draft&&draft.rev,gh.length,fresh.length,choices.map(c=>c.url+':'+c.comments)]);if(el.dataset.key===key)return;el.dataset.key=key;
+ const tone=prTone(pr&&pr.url);
+ const key=JSON.stringify([req,pr,draft&&draft.rev,gh.length,fresh.length,choices.map(c=>c.url+':'+c.comments),tone]);if(el.dataset.key===key)return;el.dataset.key=key;
  const place=html=>{el.innerHTML=html;};
  const pick=choices.length>(branchPr&&branchPr.url?1:0)?`<button class="prpick" id="prpick" aria-haspopup="menu" aria-expanded="false" title="Switch to another of this terminal's pull requests" aria-label="Switch pull request"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>`:'';
  if(pr&&pr.url){const m=/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(pr.url)||[];
   const label=pr.title?`<span class="prtitle">${esc(pr.title)}</span><span class="prnum">#${m[2]||''}</span>`:`<span class="prtitle">${m[1]?esc(m[1])+'#'+m[2]:esc(pr.url.replace(/^https?:\/\/(www\.)?/,''))}</span>`;
   const host=hostOf(pr.url),said=`${gh.length} ${host} comment${gh.length===1?'':'s'}`;
   const tip=`<b>${esc(host)} review comments</b><span>${gh.length} on this pull request${fresh.length?`, ${fresh.length} new`:''}</span><span>Click to sync from ${esc(host)} now. They also sync on their own every two minutes.</span>`;
-  place(`${ICONS.pr}<a class="prlink" href="${esc(pr.url)}" target="_blank" rel="noopener" title="${esc((m[1]?m[1]+'#'+m[2]:pr.url)+(pr.title?' · '+pr.title:''))}">${label}</a>${pick}<span class="sp"></span>${fresh.length?`<button class="newc" id="newgh" title="Show the comments that came in from GitHub">${fresh.length} new</button>`:''}<button class="sync" id="pull-reviews" data-tip="${esc(tip)}" aria-label="${said}. Sync review comments from ${esc(host)}">${ICONS.note}<span class="ghc" aria-label="${said}">${gh.length}</span><svg class="i rf" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/></svg></button>`);
+  place(`<span class="prico"${tone[0]?` data-tone="${tone[0]}"`:''} role="img" aria-label="${esc(tone[1])}" title="${esc(tone[1])}">${ICONS.pr}</span><a class="prlink" href="${esc(pr.url)}" target="_blank" rel="noopener" title="${esc((m[1]?m[1]+'#'+m[2]:pr.url)+(pr.title?' · '+pr.title:''))}">${label}</a>${pick}<span class="sp"></span>${fresh.length?`<button class="newc" id="newgh" title="Show the comments that came in from GitHub">${fresh.length} new</button>`:''}<button class="sync" id="pull-reviews" data-tip="${esc(tip)}" aria-label="${said}. Sync review comments from ${esc(host)}">${ICONS.note}<span class="ghc" aria-label="${said}">${gh.length}</span><svg class="i rf" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.5v3h-3"/></svg></button>`);
   $('#newgh')?.addEventListener('click',()=>{noteFilter='gh';setTab('notes');renderNotes();});
   $('#prpick')?.addEventListener('click',openPrMenu);
   $('#pull-reviews').onclick=async e=>{const b=e.currentTarget;b.disabled=true;
