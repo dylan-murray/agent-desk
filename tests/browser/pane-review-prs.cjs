@@ -13,6 +13,7 @@ const root = path.resolve(__dirname, '../..'), state = fs.mkdtempSync(path.join(
 const python = process.env.AGENT_DESK_TEST_PYTHON || 'python3';
 const fakeBin = path.join(state, 'bin');fs.mkdirSync(fakeBin);
 const PR7 = 'https://github.com/fixture/project/pull/7', PR8 = 'https://github.com/fixture/project/pull/8';
+const LONG = 'Say goodbye to every visitor by name when they leave, with a farewell message they can pick';
 // gh pr view in the folder answers for the checked-out branch's pull request, gh pr view URL for the one the terminal printed.
 fs.writeFileSync(path.join(fakeBin, 'gh'), `#!${python}
 import json, os, sys
@@ -62,7 +63,7 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   const shared = {isDraft: false, reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: [], latestReviews: [], state: 'OPEN', baseRefName: 'main'};
   fs.writeFileSync(path.join(fakeBin, 'prs.json'), JSON.stringify({
     branch: {...shared, number: 7, title: 'Use f-strings', url: PR7, headRefName: 'feature'},
-    [PR8]: {...shared, number: 8, title: 'Say goodbye', url: PR8, headRefName: 'other', headRefOid: other, baseRefOid: main},
+    [PR8]: {...shared, number: 8, title: LONG, url: PR8, headRefName: 'other', headRefOid: other, baseRefOid: main},
     'api:repos/fixture/project/pulls/8/comments': [{id: 801, path: 'farewell.py', line: 2, side: 'RIGHT', body: 'Use an f-string here too', user: {login: 'fixture-reviewer'},
       html_url: PR8 + '#discussion_r801', created_at: '2026-11-18T10:00:00Z'}]}));
 
@@ -85,12 +86,20 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   await frame.waitForFunction(() => document.querySelector('#prstate a')?.href.endsWith('/pull/7'), null, {timeout: 30000});
   await frame.waitForSelector('#prpick', {timeout: 10000});
   await frame.waitForFunction(() => /^feature · vs /.test(document.querySelector('#meta').textContent), null, {timeout: 15000});
+  // The PR icon takes the state the desk last saw for it, so an open one isn't drawn in merged purple.
+  const icon = () => frame.evaluate(() => {const i = document.querySelector('#prstate .prico');return {tone: i?.dataset.tone || '', label: i?.getAttribute('aria-label'), color: i && getComputedStyle(i.querySelector('svg')).color};});
+  const toned = async (tone, what) => {await frame.waitForFunction(tone => (document.querySelector('#prstate .prico')?.dataset.tone || '') === tone, tone, {timeout: 20000}).catch(() => {throw Error(what);});return icon();};
+  assert.deepEqual(await toned('open', 'the open PR icon was not green'), {tone: 'open', label: 'Open', color: 'rgb(25, 158, 112)'});
   assert.equal(await pane.locator('.pane-branch').textContent(), 'feature', 'the pane names its branch beside its folder');
   await frame.locator('#prpick').click();
   await frame.waitForSelector('#pr-menu:not([hidden])');
   const rows = await frame.locator('#pr-menu button').evaluateAll(buttons => buttons.map(b => [b.querySelector('.num').textContent, b.querySelector('.t').textContent, b.querySelector('.st').textContent, b.getAttribute('aria-checked')]));
-  assert.deepEqual(rows, [['#7', 'Use f-strings', 'checked out', 'true'], ['#8', 'Say goodbye', '2 comments', 'false']]);
+  assert.deepEqual(rows, [['#7', 'Use f-strings', 'checked out', 'true'], ['#8', LONG, '2 comments', 'false']]);
   assert.equal(await frame.evaluate(() => document.activeElement?.dataset.url), 'https://github.com/fixture/project/pull/7', 'the menu opens on the PR shown');
+  await frame.locator('#pr-menu').screenshot({path: evidence('pane-review-prs-01b-menu-titles.png')});
+  const cut = await frame.locator('#pr-menu .t').evaluateAll(titles => titles.filter(t => t.scrollWidth > t.clientWidth + 1 || t.scrollHeight > t.clientHeight + 1).map(t => t.textContent));
+  assert.deepEqual(cut, [], 'each title is shown whole, not cut to one line');
+  assert.equal(await frame.locator('#pr-menu button[data-url$="/pull/8"]').getAttribute('title'), '#8 ' + LONG);
   await page.screenshot({path: evidence('pane-review-prs-01-menu.png')});
   note('the PR row offers the terminal\'s pull requests, with which one is checked out and how many comments the other has');
 
@@ -99,7 +108,7 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   assert.equal(await frame.locator('section.file').count(), 1, 'only the other PR\'s changes show');
   assert.equal(await frame.locator('#meta').textContent(), 'other · not checked out here');
   assert.equal(await frame.locator('#meta').evaluate(el => el.classList.contains('away')), true);
-  assert.equal(await frame.locator('#prstate a').getAttribute('href'), PR8);
+  await frame.waitForFunction(url => document.querySelector('#prstate a')?.getAttribute('href') === url, PR8, {timeout: 10000});
   await frame.waitForFunction(() => document.querySelector('section.file[data-path="farewell.py"]')?.textContent.includes('Use an f-string here too'), null, {timeout: 15000});
   assert.equal(await frame.locator('#codex').isDisabled(), false, 'a second opinion reviews the PR shown, from a temporary checkout of its head');
   assert.equal(git('rev-parse', '--abbrev-ref', 'HEAD'), 'feature', 'nothing was checked out');
@@ -143,6 +152,29 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   await page.screenshot({path: evidence('pane-review-prs-04-narrow.png')});
   note('at 390px the menu fits inside the review');
 
+  // Failing checks turn the icon red, a draft grey, and once the branch's PR merges it stays in Review, purple.
+  await frame.locator('body').press('Escape');
+  await page.setViewportSize({width: 1440, height: 900});await pause(300);
+  const branch = state => {const prs = JSON.parse(fs.readFileSync(path.join(fakeBin, 'prs.json'), 'utf8'));Object.assign(prs.branch, state);fs.writeFileSync(path.join(fakeBin, 'prs.json'), JSON.stringify(prs));};
+  const shots = {};
+  await frame.locator('#top').screenshot({path: evidence('pane-review-prs-06-icon-open.png')});
+  branch({statusCheckRollup: [{__typename: 'CheckRun', name: 'unit', status: 'COMPLETED', conclusion: 'FAILURE', detailsUrl: 'https://github.com/fixture/project/actions/runs/1/job/2'}]});
+  shots.failing = await toned('failing', 'failing checks did not turn the icon red');
+  await frame.locator('#top').screenshot({path: evidence('pane-review-prs-07-icon-failing.png')});
+  branch({statusCheckRollup: [], isDraft: true});
+  shots.draft = await toned('draft', 'a draft did not turn the icon grey');
+  await frame.locator('#top').screenshot({path: evidence('pane-review-prs-08-icon-draft.png')});
+  branch({isDraft: false, state: 'MERGED'});
+  shots.merged = await toned('merged', 'a merged PR did not turn the icon purple');
+  await frame.locator('#top').screenshot({path: evidence('pane-review-prs-09-icon-merged.png')});
+  await page.screenshot({path: evidence('pane-review-prs-10-merged-1440.png')});
+  assert.deepEqual(shots, {failing: {tone: 'failing', label: 'Open · checks failing', color: 'rgb(230, 103, 103)'}, draft: {tone: 'draft', label: 'Draft', color: 'rgb(138, 136, 128)'},
+    merged: {tone: 'merged', label: 'Merged', color: 'rgb(185, 176, 245)'}});
+  assert.equal(await frame.locator('#prstate a').getAttribute('href'), PR7, 'the merged branch PR stays in Review');
+  branch({state: 'OPEN'});
+  await toned('open', 'the icon did not go back to green');
+  note('the PR icon is green open, red failing, grey draft and purple merged, as the desk last saw it');
+
   await page.evaluate(id => terminalRequest('/api/terminals/stop', {id}), id);
 
   // A branch with no pull request of its own still offers the ones its terminal printed, and a way back.
@@ -162,7 +194,7 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   assert.equal(await looseFrame.locator('#prstate .pending').textContent(), 'No pull request yet');
   await looseFrame.locator('#prpick').click();await looseFrame.waitForSelector('#pr-menu:not([hidden])');
   const looseRows = await looseFrame.locator('#pr-menu button').evaluateAll(buttons => buttons.map(b => [b.querySelector('.num').textContent, b.querySelector('.t').textContent, b.querySelector('.st').textContent, b.getAttribute('aria-checked')]));
-  assert.deepEqual(looseRows, [['', 'Checked-out work', 'no pull request', 'true'], ['#8', 'Say goodbye', '2 comments', 'false']]);
+  assert.deepEqual(looseRows, [['', 'Checked-out work', 'no pull request', 'true'], ['#8', LONG, '2 comments', 'false']]);
   await page.screenshot({path: evidence('pane-review-prs-05-no-branch-pr.png')});
   await looseFrame.locator('#pr-menu button[data-url$="/pull/8"]').click();
   await looseFrame.waitForSelector('section.file[data-path="farewell.py"]', {timeout: 30000});

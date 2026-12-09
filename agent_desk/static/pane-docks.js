@@ -183,7 +183,9 @@ function showDock(view,agent,dock,entries){
 // goes only to the review's own origin, again whenever its page loads, and the review reads each one from Git.
 function sendReviewPullRequests(frame,agent,url){
   const pr=agent.pull_request,list=pr?[pr,...(pr.others||[])].filter(p=>p.state==='open'||p.state==='draft').map(p=>({url:p.url,title:p.title||'',branch:p.branch||'',comments:p.comments||0})):[];
-  const message={agentDesk:'pull-requests',prs:list,hidden:agent.pull_requests_hidden||[]};
+  // Each one's state and checks color Review's PR icon, merged and closed ones too.
+  const states=pr?[pr,...(pr.others||[])].map(p=>({url:p.url,state:p.state,checks:p.checks||null})):[];
+  const message={agentDesk:'pull-requests',prs:list,states,hidden:agent.pull_requests_hidden||[]};
   try{const at=new URL(url);frame.reviewOrigin=at.protocol+'//'+at.host;}catch{return;}
   if(!frame.reviewPrs)frame.addEventListener('load',()=>frame.contentWindow?.postMessage(frame.reviewPrs,frame.reviewOrigin));
   if(JSON.stringify(message)===JSON.stringify(frame.reviewPrs))return;
