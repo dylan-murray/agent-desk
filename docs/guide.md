@@ -189,7 +189,7 @@ python -m scripts.agent_control pr-unhide <terminal id> <pull request url>      
 
 The same is available as `POST /api/pull-requests/history`, `/hidden` and `/unhide`. Un-hiding takes effect at once: a printed pull request returns to the terminal's list, and a branch pull request returns as the chip.
 
-When a failed check is a GitHub Actions job, the chip has a **Paste the failed log** button. It fetches the failed job's log with `gh run view --job <id> --log-failed` and pastes its last 60 lines, with the check name and pull request, into that terminal's prompt. Nothing is submitted: read it and press Enter to send it to the agent.
+When a failed check is on GitHub, the chip has a **Paste what the failing check reported** button. For a GitHub Actions job it fetches the failed log with `gh run view --job <id> --log-failed` and pastes its last 60 lines. For a check another GitHub app ran, such as CodeQL, there is no job log, so it pastes the check's title, summary and line notes (`path:line rule: message`) from `gh api repos/<owner>/<repo>/check-runs/<id>`. An Actions job is used when both kinds failed. Either way the check name and pull request come with it into that terminal's prompt. Nothing is submitted: read it and press Enter to send it to the agent.
 
 ### Readouts
 

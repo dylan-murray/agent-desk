@@ -21,7 +21,7 @@ const fixtureEnv = {...Object.fromEntries(Object.entries(process.env).filter(([k
 let server, browser, port, log;
 const pause = () => new Promise(resolve => setTimeout(resolve, 50));
 async function until(check, message) {for (let i = 0; i < 300; i++) {if (await check()) return;await pause();}throw Error(message);}
-const run = (name, status, conclusion = '') => ({__typename: 'CheckRun', name, status, conclusion, detailsUrl: JOB_URL});
+const run = (name, status, conclusion = '', detailsUrl = JOB_URL) => ({__typename: 'CheckRun', name, status, conclusion, detailsUrl});
 const answer = (name, fields, code = 0, stderr = '') => fs.writeFileSync(path.join(fake, name), JSON.stringify({code, stderr,
   stdout: fields && {number: 42, title: 'Add fixture retry', url: PR_URL, state: 'OPEN', isDraft: false, reviewDecision: 'REVIEW_REQUIRED', statusCheckRollup: [], latestReviews: [], ...fields}}));
 function repository(name, remote) {
@@ -88,7 +88,7 @@ const check = (name, fn) => {fn();results.push(name);console.log('  PASS  ' + na
 
   // A terminal that prints other pull request links lists them behind +N; one that needs you turns it red.
   const link = number => `https://github.com/example-org/example-repo/pull/${number}`;
-  fs.writeFileSync(path.join(fake, 'pr-url-28.json'), JSON.stringify({code: 0, stdout: {number: 28, title: 'Retry backoff for payment client', url: link(28), state: 'OPEN', isDraft: false, reviewDecision: '', headRefName: 'fix/retry-backoff', statusCheckRollup: [run('unit tests', 'COMPLETED', 'FAILURE')], latestReviews: []}}));
+  fs.writeFileSync(path.join(fake, 'pr-url-28.json'), JSON.stringify({code: 0, stdout: {number: 28, title: 'Retry backoff for payment client', url: link(28), state: 'OPEN', isDraft: false, reviewDecision: '', headRefName: 'fix/retry-backoff', statusCheckRollup: [run('CodeQL', 'COMPLETED', 'FAILURE', 'https://github.com/example-org/example-repo/runs/7028')], latestReviews: []}}));
   fs.writeFileSync(path.join(fake, 'pr-url-29.json'), JSON.stringify({code: 0, stdout: {number: 29, title: 'Docs: checkout config', url: link(29), state: 'OPEN', isDraft: false, reviewDecision: 'APPROVED', headRefName: 'docs/checkout-config', statusCheckRollup: [run('lint', 'COMPLETED', 'SUCCESS')], latestReviews: []}}));
   await page.evaluate(({id, text}) => terminalRequest('/api/terminals/input', {id, data: btoa(text)}), {id: ids.corp, text: `printf '%s\\n' ${link(28)} ${link(29)}\r`});
   const corpPane = page.locator(`[data-pane-id="${ids.corp}"]`), more = corpPane.locator('.pane-pr-more');
@@ -134,6 +134,19 @@ const check = (name, fn) => {fn();results.push(name);console.log('  PASS  ' + na
   const phone = await list.evaluate(node => {const box = node.getBoundingClientRect();return box.left >= 0 && box.right <= innerWidth && document.documentElement.scrollWidth <= innerWidth;});
   check('the list fits the window at 390px', () => assert.ok(phone));
   await page.screenshot({path: evidence('pr-list-390.png')});
+  // The row's send button works for a check another GitHub app ran (CodeQL), not only an Actions job.
+  fs.writeFileSync(path.join(fake, 'check-run.json'), JSON.stringify({code: 0, stdout: {output: {title: '1 new alert', summary: 'Fixture scan for #28'}}}));
+  fs.writeFileSync(path.join(fake, 'annotations.json'), JSON.stringify({code: 0, stdout: [{path: 'client.py', start_line: 12, title: 'Fixture rule', message: 'Fixture message'}]}));
+  await page.evaluate(id => {const term = paneViews.get(id).term;window.rowPastes = [];term.paste = text => window.rowPastes.push(text);}, ids.corp);
+  const rowLog = list.locator('.pane-pr-row', {hasText: '#28'}).locator('[data-role=log]');
+  const rowButton = {title: await rowLog.getAttribute('title'), label: await rowLog.getAttribute('aria-label')};
+  await rowLog.click();
+  await until(() => page.evaluate(() => window.rowPastes.length === 1), 'The row button did not paste the CodeQL report');
+  const rowPaste = await page.evaluate(() => window.rowPastes[0]);
+  check('the list row’s button pastes a failing CodeQL check’s report', () => {
+    assert.deepEqual(rowButton, {title: 'Paste what the failing check reported into this agent’s prompt', label: 'Paste what the failing check of #28 reported into this agent’s prompt'});
+    assert.match(rowPaste, /^The CI check "CodeQL" is failing on pull request #28 \(https:\/\/github\.com\/example-org\/example-repo\/runs\/7028\)\. What it reported:\n\n1 new alert\nFixture scan for #28\n\nAnnotations:\nclient\.py:12 Fixture rule: Fixture message\n\nFind the cause and fix it\.$/);
+  });
   await page.keyboard.press('Escape');
   await page.setViewportSize({width: 1440, height: 900});
   await page.evaluate(ids => {for (const id of Object.values(ids)) selectPane(id, true);selectPane(ids.pr, true);}, ids);
@@ -191,6 +204,25 @@ const check = (name, fn) => {fn();results.push(name);console.log('  PASS  ' + na
     assert.ok(pasted.includes('fixture failure line 79') && !pasted.includes('fixture failure line 19') && !pasted.includes('2026-10-28T'));
     assert.ok(pasted.endsWith('\x1b[201~'), 'nothing is submitted for the user');
   });
+
+  // A check another GitHub app ran (CodeQL) has no job log; the same button sends what it reported.
+  const scan = 'https://github.com/example-org/example-repo/runs/7001', sent = fs.readFileSync(capture, 'utf8').length;
+  fs.writeFileSync(path.join(fake, 'check-run.json'), JSON.stringify({code: 0, stdout: {output: {title: '1 new alert', summary: 'Fixture scan summary'}}}));
+  fs.writeFileSync(path.join(fake, 'annotations.json'), JSON.stringify({code: 0, stdout: [{path: 'app.js', start_line: 98, title: 'Fixture rule', message: 'Fixture message'}]}));
+  answer('pr-example-repo.json', {statusCheckRollup: [run('lint', 'COMPLETED', 'SUCCESS'), run('CodeQL', 'COMPLETED', 'FAILURE', scan)]});
+  await until(async () => /Checks failing: CodeQL/.test(await chip.locator('.pane-pr-link').getAttribute('title')), 'The CodeQL failure was not shown');
+  const offered = {log: (await header()).log, title: await chip.locator('.pane-pr-log').getAttribute('title')};
+  await chip.locator('.pane-pr-log').click();
+  await until(() => fs.readFileSync(capture, 'utf8').slice(sent).includes('\x1b[201~'), 'The CodeQL report was not pasted');
+  const report = fs.readFileSync(capture, 'utf8').slice(sent);
+  check('a failing check with no job log offers and pastes what it reported, with its line notes', () => {
+    assert.deepEqual(offered, {log: true, title: 'Paste what the failing check reported into this agent’s prompt'});
+    assert.match(report, /^\x1b\[200~The CI check "CodeQL" is failing on pull request #42 \(https:\/\/github\.com\/example-org\/example-repo\/runs\/7001\)\. What it reported:/);
+    assert.ok(report.includes('1 new alert') && report.includes('Annotations:') && report.includes('app.js:98 Fixture rule: Fixture message'));
+    assert.ok(report.endsWith('\x1b[201~'), 'nothing is submitted for the user');
+  });
+  const toastText = await page.locator('#toast').textContent();
+  check('the toast says it pasted the report', () => assert.match(toastText, /Pasted the CodeQL report into the prompt/));
 
   answer('pr-example-repo.json', {isDraft: true, reviewDecision: 'APPROVED', statusCheckRollup: [run('lint', 'COMPLETED', 'SUCCESS'), run('unit tests', 'COMPLETED', 'SUCCESS')],
     latestReviews: [{id: 'R_fixture', author: {login: 'fixture-reviewer'}, state: 'APPROVED'}]});
