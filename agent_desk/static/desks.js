@@ -97,8 +97,12 @@ function renderDeskMenu(){
     :`<button type="button" role="menuitem" class="desk-new" data-desk-new>${deskIcons.plus}<span>New desk</span></button>`;
   const plan=shutdownPlan(),nothing=!plan.stop.length&&!plan.close.length&&!openPaneIds.length;
   const save=`<button type="button" role="menuitem" class="desk-new" data-desk-save${nothing?' disabled title="Nothing on this desk to save"':''}>${deskIcons.save}<span>Save &amp; close desk</span></button>`;
+  // A template keeps how this desk's terminals start; it needs a terminal or a web page to keep.
+  const keepable=plan.stop.length||openPaneIds.some(id=>webPages.has(id));
+  const templates=`<button type="button" role="menuitem" class="desk-new" data-desk-template-save${keepable?'':' disabled title="Nothing on this desk to keep in a template"'}>${templateIcons.save}<span>Save desk as template…</span></button>`+
+    `<button type="button" role="menuitem" class="desk-new" data-desk-template-start>${templateIcons.start}<span>New desk from template…</span></button>`;
   const peerHeading=`Saved in the ${peerDesks.app}`,peer=peerDesks.desks.length?`<div class="desk-menu-heading desk-peer-heading">${escapeHTML(peerHeading)}</div><div class="desk-options" role="group" aria-label="${escapeHTML(peerHeading)}">${peerDesks.desks.map(peerDeskRow).join('')}</div>`:'';
-  menu.innerHTML=`<div class="desk-menu-heading">Desks</div><div class="desk-options" role="group" aria-label="Desks">${rows}</div>${peer}<div class="desk-menu-divider" role="separator"></div>${create}${save}<p class="desk-menu-error" role="alert" hidden></p>`;
+  menu.innerHTML=`<div class="desk-menu-heading">Desks</div><div class="desk-options" role="group" aria-label="Desks">${rows}</div>${peer}<div class="desk-menu-divider" role="separator"></div>${create}${save}${templates}<p class="desk-menu-error" role="alert" hidden></p>`;
   const input=menu.querySelector('.desk-name-input');
   if(input){input.focus();if(input.value)input.select();}
 }
@@ -118,7 +122,7 @@ async function loadPeerDesks(){
   const menu=$('#desk-menu');
   if(menu.hidden||deskEditing||JSON.stringify(peerDesks)===before)return;
   const item=menu.contains(document.activeElement)?document.activeElement:null;
-  const same=item&&['data-desk-id','data-desk-reopen','data-desk-import','data-desk-new','data-desk-save'].map(name=>item.hasAttribute(name)&&`[${name}="${CSS.escape(item.getAttribute(name))}"]`).find(Boolean);
+  const same=item&&['data-desk-id','data-desk-reopen','data-desk-import','data-desk-new','data-desk-save','data-desk-template-save','data-desk-template-start'].map(name=>item.hasAttribute(name)&&`[${name}="${CSS.escape(item.getAttribute(name))}"]`).find(Boolean);
   renderDeskMenu();
   if(item)((same&&menu.querySelector(same))||menu.querySelector('[aria-checked="true"]'))?.focus();
 }
@@ -327,7 +331,8 @@ async function reopenDesk(id){
   try{result=await terminalRequest('/api/desks/reopen',{id});}catch(error){toast(`Could not reopen “${desk.name}”: ${error.message}`);return;}
   await reopened(desk,result);
 }
-async function reopened(desk,result){
+// how is 'started' for a desk started from a template, whose sessions are all new.
+async function reopened(desk,result,how='reopened'){
   const id=desk.id;
   setDesks(result.desks);switchDesk(id,{quiet:true,render:false});
   const moved=Object.fromEntries(result.results.filter(r=>r.new_id).map(r=>[r.id,r.new_id])),layout=result.layout||{layout:paneLayoutId,panes:[],pages:[]};
@@ -340,14 +345,15 @@ async function reopened(desk,result){
   paneRects=kept.some(p=>p.rect)?Object.fromEntries(kept.filter(p=>p.rect).map(p=>[paneId(p),p.rect])):null;
   savePaneRects();savePanes();switchPage('agents');await refresh();render();
   const failed=result.results.filter(r=>r.error),resumed=result.results.filter(r=>r.resumed).length,fresh=result.results.length-failed.length-resumed;
+  if(!failed.length&&how==='started'){toast(`Started “${desk.name}”`+(result.results.length?` · ${plural(result.results.length,'terminal')} starting`:''));return;}
   if(!failed.length){toast(`Reopened “${desk.name}”`+(result.results.length?` · ${[resumed&&`${resumed} resumed`,fresh&&`${fresh} started fresh`].filter(Boolean).join(', ')}`:''));return;}
   // Say which sessions did not come back and why; the rest are already open.
   const dialog=$('#shutdown-desk-dialog');
   dialog.classList.remove('saving','reopening');dialog.querySelector('.desk-save-name').hidden=true;shutdownState=null;
   dialog.querySelector('.desk-shutdown-mark').innerHTML=deskMark(desk);
-  dialog.querySelector('h2').textContent=`“${desk.name}” reopened with ${result.results.length-failed.length} of ${plural(result.results.length,'session')}`;
+  dialog.querySelector('h2').textContent=`“${desk.name}” ${how} with ${result.results.length-failed.length} of ${plural(result.results.length,'session')}`;
   dialog.querySelector('.desk-shutdown-lede').textContent='The rest are open on the desk.';
-  dialog.querySelector('.desk-shutdown-list').innerHTML=failed.map(r=>`<li class="failed"><span class="session-avatar" style="--agent-color:${agentColor(r.id)}">AI</span><span class="desk-shutdown-name"><strong>${escapeHTML(r.name)}</strong><small>${escapeHTML(r.error)}</small></span><span class="desk-shutdown-outcome">Not reopened</span></li>`).join('');
+  dialog.querySelector('.desk-shutdown-list').innerHTML=failed.map(r=>`<li class="failed"><span class="session-avatar" style="--agent-color:${agentColor(r.id)}">AI</span><span class="desk-shutdown-name"><strong>${escapeHTML(r.name)}</strong><small>${escapeHTML(r.error)}</small></span><span class="desk-shutdown-outcome">Not ${how}</span></li>`).join('');
   dialog.querySelector('.desk-shutdown-others').hidden=true;dialog.querySelector('[role=alert]').textContent='';
   dialog.querySelector('#confirm-shutdown-desk').hidden=true;dialog.querySelector('.close-dialog').textContent='Close';
   dialog.showModal();
@@ -418,6 +424,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     else if(copy){if(copy.getAttribute('aria-disabled')!=='true')importDesk(copy.dataset.deskImport);}
     else if(reopen)reopenDesk(reopen.dataset.deskReopen);
     else if(event.target.closest('[data-desk-save]'))openShutdownDesk(true);
+    else if(event.target.closest('[data-desk-template-save]'))openTemplateSave();
+    else if(event.target.closest('[data-desk-template-start]'))openTemplateStart();
     else if(rename){deskEditing={id:rename.dataset.deskRename};renderDeskMenu();}
     else if(remove)confirmDeleteDesk(remove.dataset.deskDelete);
     else if(event.target.closest('[data-desk-new]'))startNewDesk();
@@ -451,7 +459,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     if(renameInput||newInput)return;
     if(event.key==='ArrowDown'||event.key==='ArrowUp'){
-      const items=[...menu.querySelectorAll('[data-desk-id],[data-desk-reopen],[data-desk-import]:not([aria-disabled="true"]),[data-desk-new],[data-desk-save]:not(:disabled)')],index=items.indexOf(document.activeElement);
+      const items=[...menu.querySelectorAll('[data-desk-id],[data-desk-reopen],[data-desk-import]:not([aria-disabled="true"]),[data-desk-new],[data-desk-save]:not(:disabled),[data-desk-template-save]:not(:disabled),[data-desk-template-start]')],index=items.indexOf(document.activeElement);
       event.preventDefault();items[(index+(event.key==='ArrowDown'?1:items.length-1))%items.length]?.focus();
     }else if(event.key==='Tab'&&!event.target.closest('.desk-new-form'))closeDeskMenu(false);
   });
