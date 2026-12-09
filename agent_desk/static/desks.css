@@ -64,6 +64,48 @@
 .desk-shutdown-list li.needs-account:has(select:valid) .desk-reopen-account{border-color:#ffffff14}
 #confirm-shutdown-desk:disabled{opacity:.5;cursor:default}
 
+/* Desk templates use the save dialog's heading, name field and rows. Saving lists what each terminal
+   keeps, with an optional starting prompt under its row; starting lists the templates above them. */
+#desk-template-dialog{max-width:560px}
+#desk-template-dialog .desk-save-name{display:flex;flex-direction:column;gap:6px;margin:16px 0 0;color:var(--ink-2);font-size:11.5px}
+#desk-template-dialog .desk-save-name[hidden],#desk-template-dialog .desk-shutdown-list[hidden],#desk-template-dialog .error-banner:empty,#confirm-desk-template[hidden]{display:none}
+#desk-template-dialog .dialog-actions{margin-top:16px}
+#desk-template-name{flex:1;min-width:0;padding:9px 0;border:0;background:none;box-shadow:none!important;color:#dce0ea;font:13px -apple-system,BlinkMacSystemFont,sans-serif}
+#confirm-desk-template:disabled{opacity:.5;cursor:default}
+.desk-template-mark{display:grid;place-items:center;width:36px;height:36px;border:1px solid #35557b;border-radius:10px;background:var(--accent-soft);color:#b4cff0}
+.desk-template-mark svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+#desk-template-dialog:not(.starting) .desk-template-picker{display:none}
+.desk-template-picker{margin:16px 0 0}
+.desk-template-picker-head{display:flex;align-items:center;justify-content:space-between;margin:0 2px 6px;color:var(--ink-2);font-size:11.5px}
+.desk-template-picker-head .text-button{color:#9cc2f2;font-size:11.5px;cursor:pointer}
+.desk-template-picker-head .text-button:hover{color:#cfe0f7}
+.desk-template-choices{display:flex;flex-direction:column;gap:1px;max-height:min(176px,26dvh);padding:4px;overflow:auto;border:1px solid var(--border);border-radius:10px;background:#111113}
+.desk-template-choice{position:relative;display:flex;align-items:center;border-radius:7px}
+.desk-template-choice>button{display:flex;flex:1;min-width:0;min-height:40px;margin:0;padding:5px 8px;border:0;border-radius:7px;background:none;box-shadow:none;text-align:left;cursor:pointer}
+.desk-template-choice:hover,.desk-template-choice:has(:focus-visible){background:#ffffff08}
+.desk-template-choice.picked{background:var(--accent-soft)}
+.desk-template-choice>button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.desk-template-choice-name{display:flex;flex-direction:column;flex:1;min-width:0;line-height:1.3}
+.desk-template-choice-name strong{overflow:hidden;color:var(--ink-1);font-size:12px;font-weight:600;white-space:nowrap;text-overflow:ellipsis}
+.desk-template-choice-name small{overflow:hidden;color:var(--ink-muted);font-size:10.5px;white-space:nowrap;text-overflow:ellipsis}
+.desk-template-choice.picked .desk-template-choice-name strong{color:#cfe0f7}
+.desk-template-choice .desk-option-actions{background:linear-gradient(90deg,transparent,#1d1d21 10px)}
+.desk-template-choice.picked .desk-option-actions{background:linear-gradient(90deg,transparent,#172131 10px)}
+.desk-template-choice:hover .desk-option-actions,.desk-template-choice:has(:focus-visible) .desk-option-actions{opacity:1;pointer-events:auto}
+.desk-template-choice.deleting{gap:8px;padding:4px 6px 4px 8px;background:#e667670f}
+.desk-template-choice.deleting .text-button{padding:0 6px;color:var(--ink-2);font-size:11px;cursor:pointer}
+.desk-template-delete-confirm{border-color:#80525899!important;background:#e667671a!important;color:#efb0b7!important}
+.desk-template-empty{margin:0;padding:12px 10px;color:var(--ink-muted);font-size:12px;line-height:1.5}
+#desk-template-dialog .desk-shutdown-list li{flex-wrap:wrap}
+.desk-template-add-prompt{flex-shrink:0;color:#9cc2f2;font-size:10.5px;cursor:pointer}
+.desk-template-add-prompt:hover{color:#cfe0f7}
+.desk-template-more[hidden]{display:none}
+.desk-template-command{flex:0 0 calc(100% - 36px);min-width:0;max-height:168px;margin:0 0 3px 36px;padding:7px 9px;overflow:auto;border:1px solid #ffffff14;border-radius:7px;background:#101012;color:#dce0ea;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
+.desk-template-prompt{display:flex;align-items:center;gap:8px;flex:0 0 calc(100% - 36px);min-width:0;height:30px;margin:0 0 3px 36px;padding:0 4px 0 9px;border:1px solid #ffffff14;border-radius:7px;background:#101012}
+.desk-template-prompt:focus-within{border-color:var(--field-focus);box-shadow:var(--field-ring)}
+.desk-template-prompt span{flex-shrink:0;color:var(--ink-muted);font-size:10.5px}
+.desk-template-prompt input{flex:1;min-width:0;height:28px;padding:0;border:0;background:none;box-shadow:none!important;color:#dce0ea;font:12px -apple-system,BlinkMacSystemFont,sans-serif;outline:none}
+
 /* Sessions on other desks that need you: the same amber as a folder's alert, with a count. */
 .desk-elsewhere{display:flex;align-items:center;gap:3px;flex-shrink:0;height:20px;padding:0 6px 0 4px;border:1px solid #f0b84f85;border-radius:6px;background:#f0b84f2e;color:#ffc964;font-size:10px;font-variant-numeric:tabular-nums;animation:session-needs-you 1.9s ease-in-out infinite}
 .desk-elsewhere[hidden]{display:none}
