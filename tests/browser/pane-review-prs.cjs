@@ -18,6 +18,8 @@ fs.writeFileSync(path.join(fakeBin, 'gh'), `#!${python}
 import json, os, sys
 args, here = sys.argv[1:], os.path.dirname(os.path.abspath(__file__))
 prs = json.load(open(os.path.join(here, 'prs.json')))
+if args[:2] == ['pr', 'view'] and not (len(args) > 2 and args[2].startswith('https://')) and os.path.basename(os.getcwd()).endswith('-loose'):
+    sys.exit('no pull requests found for branch "loose"')
 if args[:2] == ['pr', 'view']:
     print(json.dumps(prs[args[2]] if len(args) > 2 and args[2].startswith('https://') else prs['branch']))
 elif args[:2] == ['api', 'graphql']:
@@ -142,6 +144,37 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   note('at 390px the menu fits inside the review');
 
   await page.evaluate(id => terminalRequest('/api/terminals/stop', {id}), id);
+
+  // A branch with no pull request of its own still offers the ones its terminal printed, and a way back.
+  const loose = project + '-loose';git('worktree', 'add', '-q', '-b', 'loose', loose, 'main');
+  await page.setViewportSize({width: 1440, height: 900});
+  const looseId = await page.evaluate(async ({cwd, argv}) => {const t = await terminalRequest('/api/terminals/launch', {cwd, argv, launch_profile: 'claude', name: 'Loose agent'});await refresh();selectPane(t.id);return t.id;},
+    {cwd: loose, argv: ['/bin/sh', '-c', `echo "Opened ${PR8}"; exec cat`]});
+  await page.waitForFunction(id => paneViews.get(id)?.term && !paneViews.get(id).restoring, looseId);
+  const loosePane = page.locator(`[data-pane-id="${looseId}"]`);
+  await page.waitForFunction(id => everyAgent().find(a => a.id === id)?.pull_request?.number === 8, looseId, {timeout: 20000});
+  await loosePane.hover();await loosePane.locator('.pane-edit').click();
+  await loosePane.locator('.pane-dock-tab[data-entry="@review"]').click();
+  await until(async () => (await loosePane.locator('.pane-dock-frame:not([hidden])').count()) === 1, 'Review did not open for the branch without a pull request', 300);
+  const looseFrame = await (await loosePane.locator('.pane-dock-frame:not([hidden])').elementHandle()).contentFrame();
+  await looseFrame.waitForFunction(() => /^loose · vs /.test(document.querySelector('#meta').textContent), null, {timeout: 15000});
+  await looseFrame.waitForSelector('#prpick', {timeout: 20000});
+  assert.equal(await looseFrame.locator('#prstate .pending').textContent(), 'No pull request yet');
+  await looseFrame.locator('#prpick').click();await looseFrame.waitForSelector('#pr-menu:not([hidden])');
+  const looseRows = await looseFrame.locator('#pr-menu button').evaluateAll(buttons => buttons.map(b => [b.querySelector('.num').textContent, b.querySelector('.t').textContent, b.querySelector('.st').textContent, b.getAttribute('aria-checked')]));
+  assert.deepEqual(looseRows, [['', 'Checked-out work', 'no pull request', 'true'], ['#8', 'Say goodbye', '2 comments', 'false']]);
+  await page.screenshot({path: evidence('pane-review-prs-05-no-branch-pr.png')});
+  await looseFrame.locator('#pr-menu button[data-url$="/pull/8"]').click();
+  await looseFrame.waitForSelector('section.file[data-path="farewell.py"]', {timeout: 30000});
+  assert.equal(await looseFrame.locator('#prstate a').getAttribute('href'), PR8);
+  assert.equal(await looseFrame.locator('#prpick').count(), 1, 'the menu stays, to get back to the checked-out work');
+  await looseFrame.locator('#prpick').click();
+  await looseFrame.locator('#pr-menu button[data-url=""]').click();
+  await looseFrame.waitForFunction(() => /^loose · vs /.test(document.querySelector('#meta').textContent), null, {timeout: 30000});
+  assert.equal(await looseFrame.locator('#prstate .pending').textContent(), 'No pull request yet');
+  assert.equal(await looseFrame.locator('section.file[data-path="farewell.py"]').count(), 0);
+  note('a branch with no pull request offers the printed one in Review, and goes back to its own work');
+  await page.evaluate(id => terminalRequest('/api/terminals/stop', {id}), looseId);
   assert.deepEqual(errors, []);
   console.log('PASS: pane review pull requests: the terminal\'s pull requests in the PR row, another one reviewed from Git with its own comments, not checked out, back to the branch, 1440 and 390px');
 })().catch(error => {console.error(error);process.exitCode = 1;}).finally(async () => {

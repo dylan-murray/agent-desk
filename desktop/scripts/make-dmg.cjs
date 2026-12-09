@@ -10,7 +10,18 @@ fs.cpSync(source, path.join(staging, 'Agent Desk.app'), {recursive: true, derefe
 fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
 const output = path.join(root, 'out/make/Agent-Desk-arm64.dmg');
 fs.mkdirSync(path.dirname(output), {recursive: true});
-execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Agent Desk', '-srcfolder', staging, '-format', 'UDZO', '-ov', output], {stdio: 'inherit'});
+// hdiutil create sometimes fails with "Resource busy" while macOS still holds the image it is building
+// (seen on GitHub's macOS runners). That passes on a retry a few seconds later.
+for (let attempt = 1; ; attempt++) {
+  try {
+    execFileSync('/usr/bin/hdiutil', ['create', '-volname', 'Agent Desk', '-srcfolder', staging, '-format', 'UDZO', '-ov', output], {stdio: 'inherit'});
+    break;
+  } catch (error) {
+    if (attempt === 4) throw error;
+    console.error(`hdiutil create failed (attempt ${attempt} of 4); trying again in ${attempt * 5}s`);
+    execFileSync('/bin/sleep', [String(attempt * 5)]);
+  }
+}
 if (process.env.AGENT_DESK_APPLE_SIGNING === '1') {
   const {notarize, requireReleaseSigning} = require('./notarize.cjs');
   requireReleaseSigning();
