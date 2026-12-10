@@ -224,6 +224,41 @@ class PullRequestPollTests(GhFixture):
         with self.assertRaisesRegex(ValueError, 'no failing checks'):
             self.prs.failure_log(self.repo, self.repo, 'term-1')
 
+    def test_a_failing_check_another_app_ran_sends_its_report_and_line_notes(self):
+        scan = 'https://github.com/example-org/example-repo/runs/7001'
+        self.answer(pull_request([run('CodeQL', 'COMPLETED', 'FAILURE', scan)]))
+        self.poll()
+        self.assertTrue(self.prs.status(self.repo)['logs'])
+        self.answer({'name': 'CodeQL', 'output': {'title': '1 new alert', 'summary': 'Fixture summary\nsecond line', 'text': None}}, name='check-run.json')
+        self.answer([{'path': 'app.js', 'start_line': 98, 'annotation_level': 'failure', 'title': 'Fixture rule', 'message': 'Fixture message'},
+                     {'message': 'no path, left out'}], name='annotations.json')
+        failure = self.prs.failure_log(self.repo, self.repo, 'term-1')
+        self.assertEqual((failure['check'], failure['kind'], failure['url']), ('CodeQL', 'report', scan))
+        self.assertEqual(failure['log'].splitlines(), ['1 new alert', 'Fixture summary', 'second line', '', 'Annotations:', 'app.js:98 Fixture rule: Fixture message'])
+        self.assertEqual([c[1:] for c in self.calls()[-2:]], [['api', 'repos/example-org/example-repo/check-runs/7001'],
+                                                              ['api', 'repos/example-org/example-repo/check-runs/7001/annotations']])
+
+    def test_an_actions_job_is_preferred_and_an_enterprise_report_names_its_host(self):
+        scan = 'https://ghe.example-corp.test/platform/corp-repo/runs/7002'
+        self.answer(pull_request([run('CodeQL', 'COMPLETED', 'FAILURE', scan), run('unit', 'COMPLETED', 'FAILURE')]))
+        self.poll()
+        self.answer('unit\tTest\t2026-10-28T10:00:00Z boom', name='log.json')
+        self.assertEqual(self.prs.failure_log(self.repo, self.repo, 'term-1')['kind'], 'log')
+        self.answer(pull_request([run('CodeQL', 'COMPLETED', 'FAILURE', scan)]))
+        self.poll()
+        self.answer({'output': {}}, name='check-run.json')
+        failure = self.prs.failure_log(self.repo, self.repo, 'term-1')
+        self.assertEqual(failure['log'], 'The check failed without a report.')
+        self.assertEqual(self.calls()[-1][1:4], ['api', '--hostname', 'ghe.example-corp.test'])
+        self.answer(code=1, stderr='HTTP 404', name='check-run.json')
+        with self.assertRaisesRegex(ValueError, 'did not return the check'):
+            self.prs.failure_log(self.repo, self.repo, 'term-1')
+        self.answer(pull_request([run('lint', 'COMPLETED', 'FAILURE', 'https://ci.example.test/build/5')]))
+        self.poll()
+        self.assertFalse(self.prs.status(self.repo)['logs'])
+        with self.assertRaisesRegex(ValueError, 'not on GitHub'):
+            self.prs.failure_log(self.repo, self.repo, 'term-1')
+
 
 
 class PrintedLinkTests(GhFixture):
