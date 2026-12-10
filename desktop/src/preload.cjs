@@ -30,6 +30,7 @@ contextBridge.exposeInMainWorld('agentDeskDesktop', {
   onNotificationClick: callback => {const listener = (_event, id) => callback(id);ipcRenderer.on('desk:notification-click', listener);return () => ipcRenderer.removeListener('desk:notification-click', listener);},
   subscribe: callback => {const listener = (_event, state) => callback(state);ipcRenderer.on('desk:state', listener);return () => ipcRenderer.removeListener('desk:state', listener);},
   recover: action => ipcRenderer.invoke('desk:recover', action),
+  updates: action => ipcRenderer.invoke('desk:update', action),
   stream: callback => {
     const id = String(++serial);const stream = {callback, port: null};streams.set(id, stream);
     ipcRenderer.send('desk:stream-open', id);

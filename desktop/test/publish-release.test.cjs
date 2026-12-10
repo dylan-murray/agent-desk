@@ -9,11 +9,12 @@ const {releaseRepository} = require('./fixtures/release.cjs');
 
 function fixture(t, repository = 'fixture/agent-desk') {
   const {directory, root, push, git} = releaseRepository(t);
-  const image = path.join(directory, 'Agent-Desk-arm64.dmg');
-  const checksum = `${image}.sha256`;
-  fs.writeFileSync(image, 'Fictional tested DMG');
-  const digest = createHash('sha256').update(fs.readFileSync(image)).digest('hex');
-  fs.writeFileSync(checksum, `${digest}  ${path.basename(image)}\n`);
+  const image = path.join(directory, 'Agent-Desk-arm64.dmg'), zip = path.join(directory, 'Agent-Desk-darwin-arm64.zip');
+  const checksum = `${image}.sha256`, zipChecksum = `${zip}.sha256`;
+  for (const [file, bytes] of [[image, 'Fictional tested DMG'], [zip, 'Fictional tested update zip']]) {
+    fs.writeFileSync(file, bytes);
+    fs.writeFileSync(`${file}.sha256`, `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(file)}\n`);
+  }
   const tag = '0.2.0';
   const env = {...push(tag),
     GITHUB_REPOSITORY: repository, GH_REPO: repository, GH_TOKEN: 'fixture-token'};
@@ -55,22 +56,24 @@ function fixture(t, repository = 'fixture/agent-desk') {
     } else if (operation === 'upload') {
       assert.equal(state.release.draft, true);
       assert.ok(args.includes('--clobber'));
-      state.assets[image] = fs.readFileSync(args[3], 'utf8');
+      const files = args.slice(3, args.indexOf('--repo'));
+      assert.deepEqual(files, [image, checksum, zip, zipChecksum]);
+      state.assets[image] = fs.readFileSync(image, 'utf8');
       // Simulate a process/network failure after only the DMG was attached.
       if (state.fail === operation) throw Error('Interrupted upload');
-      state.assets[checksum] = fs.readFileSync(args[4], 'utf8');
+      for (const file of files.slice(1)) state.assets[file] = fs.readFileSync(file, 'utf8');
     } else if (operation === 'edit') {
       if (state.fail === operation) throw Error('Interrupted publication');
       assert.ok(args.includes('--draft=false'));
       assert.ok(args.includes('--verify-tag'));
-      assert.equal(Object.keys(state.assets).length, 2);
+      assert.equal(Object.keys(state.assets).length, 4);
       state.release.draft = false;
     } else {
       assert.fail(`Unexpected gh operation: ${operation}`);
     }
     return '';
   }
-  return {directory, root, env, gh, state, image, checksum, tag, git, push};
+  return {directory, root, env, gh, state, image, checksum, zip, zipChecksum, tag, git, push};
 }
 
 test('creates a version tag on the tested commit, generates draft release notes, uploads and publishes', t => {
@@ -84,7 +87,7 @@ test('creates a version tag on the tested commit, generates draft release notes,
   }
 });
 
-test('an interrupted upload leaves a draft; retry replaces both assets before publishing', t => {
+test('an interrupted upload leaves a draft; retry replaces every asset before publishing', t => {
   const f = fixture(t);
   f.state.fail = 'upload';
   assert.throws(() => publishRelease(f), /Interrupted upload/);
@@ -96,6 +99,7 @@ test('an interrupted upload leaves a draft; retry replaces both assets before pu
   assert.equal(f.state.release.draft, false);
   assert.equal(f.state.assets[f.image], fs.readFileSync(f.image, 'utf8'));
   assert.equal(f.state.assets[f.checksum], fs.readFileSync(f.checksum, 'utf8'));
+  assert.equal(f.state.assets[f.zip], fs.readFileSync(f.zip, 'utf8'));
   assert.equal(f.state.calls.filter(args => args[1] === 'create').length, 1);
 });
 
@@ -113,8 +117,8 @@ test('an interrupted publish can be retried; published release assets are then l
   assert.deepEqual(f.state.assets, assets);
 });
 
-test('mismatched DMG bytes or checksum stop publication before any GitHub calls', t => {
-  for (const target of ['image', 'checksum']) {
+test('mismatched DMG or update zip bytes or checksums stop publication before any GitHub calls', t => {
+  for (const target of ['image', 'checksum', 'zip', 'zipChecksum']) {
     const f = fixture(t);
     fs.appendFileSync(f[target], 'tampered');
     assert.throws(() => publishRelease(f), /checksum mismatch/);

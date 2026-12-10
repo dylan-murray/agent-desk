@@ -15,6 +15,7 @@ const {createProfile, browserWorkspacePort, workspaceChoice, saveWorkspaceChoice
 const {configureAbout} = require('./about.cjs');
 const {reconnect, retryable} = require('./reconnect.cjs');
 const {registerImageIPC} = require('./pasted-images.cjs');
+const {createUpdater, nextVersionHistory} = require('./updates.cjs');
 protocol.registerSchemesAsPrivileged([
   {scheme: 'agent-desk', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}},
   {scheme: 'agent-tool', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}},
@@ -27,6 +28,7 @@ let workspaceLoaded = false, fixtureFailed = false;
 let paneFullscreen = false;
 let retryAllowed = true, quitRequested = false;
 let initialConfiguration = null;
+let updater = {check() {}, windowShown() {}, installReady() {}, enabled: false};
 const authority = applicationAuthority(windows);
 const timings = {launchedAt: Date.now() - Math.round(process.uptime() * 1000)};
 function markTiming(key) {if (!timings[key]) {timings[key] = Date.now();atomicJSON(path.join(profile.logs, 'startup-times.json'), timings);}}
@@ -49,7 +51,7 @@ if (!app.requestSingleInstanceLock()) {app.quit();} else {
     dialog.showErrorBox('Agent Desk could not start', error.message);quitting = true;app.quit();
   });
 }
-function show() {if (!mainWindow) return;if (mainWindow.isMinimized()) mainWindow.restore();mainWindow.show();mainWindow.focus();retries.now();}
+function show() {if (!mainWindow) return;if (mainWindow.isMinimized()) mainWindow.restore();mainWindow.show();mainWindow.focus();retries.now();updater.windowShown();}
 function requireFrame(event) {if (!trustedFrame(event, windows)) throw Error('Untrusted desktop caller');}
 function updateWindowButtons() {
   if (process.platform === 'darwin' && mainWindow && !mainWindow.isDestroyed()) mainWindow.setWindowButtonVisibility(!paneFullscreen || mainWindow.isFullScreen());
@@ -57,7 +59,18 @@ function updateWindowButtons() {
 async function boot() {
   registerImageIPC(ipcMain, windows, profile.data, nativeImage);
   powerMonitor.on('resume', () => retries.now());
-  configureAbout(app, process.resourcesPath, path.join(profile.logs, 'build-info.json'));
+  const buildInfo = configureAbout(app, process.resourcesPath, path.join(profile.logs, 'build-info.json')).info;
+  if (app.isPackaged) {
+    const historyFile = path.join(profile.root, 'version.json');
+    let history = null;
+    try {history = privateJSON(historyFile);} catch {}
+    history = nextVersionHistory(history, buildInfo.version, new Date().toISOString());
+    try {atomicJSON(historyFile, history);} catch {}
+    updater = createUpdater({autoUpdater: require('electron').autoUpdater, dialog, info: buildInfo, window: () => mainWindow, history,
+      install: () => requestQuit({update: true}), onChange: update => publish({update}),
+      log: message => atomicJSON(path.join(profile.logs, 'updates.json'), {at: new Date().toISOString(), message})});
+    state = {...state, update: updater.status()};
+  }
   const appSession = session.fromPartition('persist:agent-desk');
   appSession.setPermissionCheckHandler(() => false);
   appSession.setPermissionRequestHandler((_contents, _permission, callback) => callback(false));
@@ -98,6 +111,12 @@ async function boot() {
   mainWindow.once('ready-to-show', () => {show();markTiming('shellVisibleAt');});
   ipcMain.on('desk:workspace-ready', event => {requireFrame(event);if (state.connection === 'connected') markTiming('workspaceReadyAt');});
   ipcMain.handle('desk:state', event => {requireFrame(event);return state;});
+  ipcMain.handle('desk:update', (event, action) => {
+    requireFrame(event);
+    if (action === 'check') return void updater.check('settings');
+    if (action === 'install') return void updater.installReady();
+    throw Error('Unknown update action');
+  });
   ipcMain.handle('desk:open-tool', (event, value) => {requireFrame(event);return openTool(value);});
   ipcMain.handle('desk:fullscreen', event => {requireFrame(event);const win = BrowserWindow.fromWebContents(event.sender);win.setFullScreen(!win.isFullScreen());});
   ipcMain.on('desk:pane-fullscreen', (event, active) => {
@@ -123,7 +142,8 @@ async function boot() {
     shown.show();
   });
   const menu = Menu.buildFromTemplate([
-    {label: 'Agent Desk', submenu: [{role: 'about'}, {label: 'Show Agent Desk', click: show}, {type: 'separator'},
+    {label: 'Agent Desk', submenu: [{role: 'about'}, ...app.isPackaged ? [{label: 'Check for Updates…', click: () => updater.check('menu')}] : [],
+      {label: 'Show Agent Desk', click: show}, {type: 'separator'},
       {label: 'Retry Connection', click: () => void connect()},
       {label: 'Resume Scheduling and Launches', click: () => void resume()},
       {label: 'Finish Previous Shutdown', click: () => void finishShutdown()},
@@ -336,27 +356,32 @@ async function managedBackend() {
     return backend.start(() => quitting);
   }
 }
-async function finishShutdown() {
+async function finishShutdown(exit = () => app.quit()) {
   if (quitPending) return;quitPending = true;
   retryAllowed = false;retries.clear();
-  try {if (backend && await managedBackend()) await backend.shutdown();quitting = true;app.quit();}
+  try {if (backend && await managedBackend()) await backend.shutdown();quitting = true;exit();}
   catch (error) {dialog.showErrorBox('Previous shutdown is incomplete', error.message);show();}
   finally {quitPending = false;}
 }
-async function requestQuit() {
+// Installing an update is a full quit: running work stops first, then the new version replaces the app and reopens.
+async function requestQuit({update = false} = {}) {
   if (quitPending || quitRequested) return;
   quitRequested = true;retries.clear();
   try {
     if (recovering) {quitting = true;await recovering;quitting = false;}
-    if (!backend) {quitting = true;app.quit();return;}
+    const exit = update ? () => updater.quitAndInstall() : () => app.quit();
+    if (!backend) {quitting = true;exit();return;}
     const status = await managedBackend();
     if (status?.active) {
       const activity = status.coordinators;
-      const answer = await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Work is still running', detail: `${status.sessions.length} local terminals, ${status.tools.length} tools, ${status.executions.length} jobs, ${status.schedules} enabled schedules. ${activity.planning} coordinators planning, ${activity.queued_turns} queued coordinator turns, ${activity.queued_deliveries} queued deliveries, ${activity.monitors} active PR monitors. Remote work and unrelated processes will remain running.`, buttons: ['Keep Running', 'Stop Work and Quit', 'Cancel'], defaultId: 0, cancelId: 2});
-      if (answer.response === 0) {mainWindow.hide();return;}
-      if (answer.response !== 1) return;
+      const detail = `${status.sessions.length} local terminals, ${status.tools.length} tools, ${status.executions.length} jobs, ${status.schedules} enabled schedules. ${activity.planning} coordinators planning, ${activity.queued_turns} queued coordinator turns, ${activity.queued_deliveries} queued deliveries, ${activity.monitors} active PR monitors. Remote work and unrelated processes will remain running.`;
+      const answer = update
+        ? await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Stop running work to update?', detail: detail + ' Agents pick up their conversations when Agent Desk reopens.', buttons: ['Stop Work and Update', 'Cancel'], defaultId: 0, cancelId: 1})
+        : await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Work is still running', detail, buttons: ['Keep Running', 'Stop Work and Quit', 'Cancel'], defaultId: 0, cancelId: 2});
+      if (!update && answer.response === 0) {mainWindow.hide();return;}
+      if (answer.response !== (update ? 0 : 1)) return;
     }
-    await finishShutdown();
+    await finishShutdown(exit);
   } catch (error) {retryAllowed = false;publish({connection: 'failed', error: 'Could not confirm shutdown. Use the Agent Desk menu to recover.'});show();}
   finally {quitRequested = false;retries.schedule();}
 }

@@ -21,7 +21,7 @@ function configureAbout(app, resourcesPath = process.resourcesPath, diagnosticsF
   const options = aboutOptions(info);
   if (diagnosticsFile) require('./backend.cjs').atomicJSON(diagnosticsFile, info);
   app.setAboutPanelOptions(options);
-  return options;
+  return {options, info};
 }
 
 module.exports = {aboutOptions, configureAbout};

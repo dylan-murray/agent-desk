@@ -2,7 +2,8 @@
 .settings-columns{display:grid;max-width:1464px;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));column-gap:24px;align-items:start}
 .settings-column{min-width:0}
 .settings-group{max-width:720px;margin-top:26px;border:1px solid #303035;border-radius:10px;background:#171719}
-.settings-group-head{padding:18px 20px 16px;border-bottom:1px solid #29292f}
+.settings-group-head{display:flex;align-items:flex-start;gap:12px;padding:18px 20px 16px;border-bottom:1px solid #29292f}
+.settings-group-head>div{min-width:0}
 .settings-group-head h2{margin:0;font-size:16px;letter-spacing:-.2px}
 .settings-group-head p{margin:4px 0 0;color:var(--ink-2);font-size:12px}
 .settings-row{display:flex;align-items:center;justify-content:space-between;gap:18px;margin:0;padding:16px 20px;border:0;border-bottom:1px solid #29292f;min-width:0}
@@ -42,3 +43,27 @@
 @media(max-width:760px){#settings-page{padding:16px}.settings-group{margin-top:18px}.settings-row,.settings-group-head,.settings-subhead{padding-left:14px;padding-right:14px}.settings-option{flex-wrap:wrap;padding:12px}.settings-preview{margin-left:26px}.settings-range input{width:120px}}
 .top-actions .header-nav #open-settings{margin-left:6px}
 @media(max-width:760px){.top-actions .header-nav #open-settings{margin-left:4px}}
+#settings-updates[hidden],#settings-page .settings-row[hidden],.settings-update-actions [hidden]{display:none}
+.settings-update-actions{display:flex;align-items:center;gap:14px;flex-shrink:0}
+.settings-update-actions .text-button{font-size:12px;color:#9ec8f7;white-space:nowrap}
+.settings-update-actions .button:disabled{opacity:.55;cursor:default}
+@media(max-width:760px){.settings-row:has(.settings-update-actions){flex-wrap:wrap}.settings-update-actions .settings-preview{margin-left:0}}
+/* A downloaded update marks the gear until it is installed; the dot sits over the icon so nothing moves. */
+.top-actions .header-nav #open-settings{position:relative}
+.top-actions .header-nav #open-settings.has-update::after{content:"";position:absolute;top:4px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px #0f0f11}
+#settings-update-row:has(+ #settings-updated-row[hidden]){border-bottom:0}
+/* Each group carries its own hue in a small icon tile, like the page tiles on Automations and Inbox. */
+.settings-tile{flex:none;display:grid;place-items:center;width:30px;height:30px;border:1px solid color-mix(in srgb,var(--tint) 30%,transparent);border-radius:9px;background:color-mix(in srgb,var(--tint) 12%,transparent);color:var(--tint)}
+.settings-tile svg{width:16px;height:16px}
+.settings-tile[data-tint=updates]{--tint:#9cc2f2}
+.settings-tile[data-tint=sound]{--tint:#e0b56a}
+.settings-tile[data-tint=panes]{--tint:#b7a4e8}
+.settings-tile[data-tint=desks]{--tint:#8fd3c0}
+.settings-tile[data-tint=notify]{--tint:#e58aa8}
+/* A ready update is the one thing on the page asking for something, so it takes the selected-option blue. */
+#settings-updates.is-ready{border-color:#35557b;background:linear-gradient(180deg,rgba(57,135,229,.12),rgba(57,135,229,.03) 70%),#171719;box-shadow:0 10px 30px -14px rgba(57,135,229,.45)}
+#settings-updates.is-ready .settings-group-head,#settings-updates.is-ready .settings-row{border-color:#263850}
+#settings-updates.is-ready #settings-update-title{color:#d6e7fc}
+#settings-update-action.primary{background:#3a79c9;border-color:#4c8cdb;color:#f6f9ff;font-weight:600}
+#settings-update-action.primary:hover{background:#4386db}
+.page-tile[data-tint=settings]{border-color:#a9b4c84d;background:#a9b4c81f;color:#c6cdd8}
