@@ -117,9 +117,9 @@
     return {roles,flows};
   }
   let openKey=null,detailKey=null,menuKey=null,needsLook=false,tableSignature='';
-  // Automations and workflows are listed apart, each under its heading, when there are both.
-  const GROUPS=[['automation','Automations','One agent with one job, run when you ask or on a schedule.'],
-                ['workflow','Workflows','Automations run as steps, each starting once the steps before it finish.']];
+  // Tasks (one automation each) and workflows are listed apart, each under its heading, when there are both.
+  const GROUPS=[['automation','Tasks','One agent with one job, run when you ask or on a schedule.'],
+                ['workflow','Workflows','Tasks run as steps, each starting once the steps before it finish.']];
   const rerender=()=>{tableSignature='';renderAutomationTable();};
   const focusRow=key=>$id('automation-table').querySelector(`.auto-tr[data-key="${CSS.escape(key)}"]`)?.focus();
   function openDetail(key){detailKey=key;openKey=null;menuKey=null;historyFilters.state='all';expandedRuns.clear();rerender();$id('workflows-page').scrollTop=0;$id('automation-back').focus({preventScroll:true});}
@@ -392,7 +392,7 @@
     const due=all.flatMap(item=>item.schedules).filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0];
     const part=(value,text,cls)=>{const span=node('span','',cls||'');span.append(node('b',String(value)),' '+text);return span;};
     const autos=all.filter(item=>item.kind==='automation').length,flows=all.length-autos;
-    const parts=matching!==null?[part(matching,`of ${all.length} match`)]:[autos&&part(autos,autos===1?'automation':'automations'),flows&&part(flows,flows===1?'workflow':'workflows')].filter(Boolean);
+    const parts=matching!==null?[part(matching,`of ${all.length} match`)]:[autos&&part(autos,autos===1?'task':'tasks'),flows&&part(flows,flows===1?'workflow':'workflows')].filter(Boolean);
     if(need){const toggle=node('button','','auto-count-filter problem');toggle.type='button';toggle.setAttribute('aria-pressed',String(needsLook));toggle.title=needsLook?'Show all of them again':'Show only the ones that need a look';
       toggle.append(node('b',String(need)),' '+(need===1?'needs a look':'need a look'));if(needsLook)toggle.append(node('span','×','auto-count-x'));
       toggle.onclick=()=>{needsLook=!needsLook;openKey=null;rerender();$id('automation-counts').querySelector('.auto-count-filter')?.focus();};parts.push(toggle);}
