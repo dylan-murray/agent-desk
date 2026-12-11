@@ -235,7 +235,8 @@
   }
   function runButtons(item,cls,label='Run now'){
     const live=item.kind==='automation'&&item.tone==='running'&&item.run?.terminal_id;
-    if(live){const open=button('Open session',()=>openSession(item.run));open.classList.add(cls,'auto-live');open.insertAdjacentHTML('afterbegin','<span class="automation-pulse" aria-hidden="true"></span>');return [open];}
+    // In a row it is as small as Run, so it fits Run's place; the full name is its tooltip and accessible name.
+    if(live){const row=cls==='auto-run',open=button(row?'Open':'Open session',()=>openSession(item.run));open.classList.add(cls,'auto-live');if(row){open.title='Open session';open.setAttribute('aria-label','Open session');}open.insertAdjacentHTML('afterbegin','<span class="automation-pulse" aria-hidden="true"></span>');return [open];}
     if(item.kind==='workflow'&&item.workflow.trigger==='event')return [];
     const run=button(label,()=>item.kind==='automation'?window.automationActions.run(item.role):runWorkflow(item.workflow));run.classList.add(cls);run.insertAdjacentHTML('afterbegin',ICONS.play);if(label!=='Run now')run.setAttribute('aria-label',label+' '+item.name);return [run];
   }

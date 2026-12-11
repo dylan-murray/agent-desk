@@ -180,7 +180,7 @@
 #automation-counts:empty~#automation-table{margin-top:24px}
 .auto-table:not(.with-search)>:first-child{border-top-left-radius:11px;border-top-right-radius:11px}
 .auto-table>:last-child{border-bottom:0;border-bottom-left-radius:11px;border-bottom-right-radius:11px}
-.auto-tr{--kc:#c3c2b7;display:grid;grid-template-columns:34px minmax(0,1fr) 190px 130px 76px 148px 36px;align-items:center;gap:22px;padding:14px 14px;border-bottom:1px solid #ffffff17;cursor:pointer;transition:background .12s}
+.auto-tr{--kc:#c3c2b7;display:grid;grid-template-columns:34px minmax(0,1fr) 190px 130px 76px 96px 36px;align-items:center;gap:22px;padding:14px 14px;border-bottom:1px solid #ffffff17;cursor:pointer;transition:background .12s}
 .auto-tr[data-kind=workflow],.auto-drop[data-kind=workflow]{--kc:#b7a4e8}.auto-tr[data-kind=watcher],.auto-drop[data-kind=watcher]{--kc:#3987e5}
 .auto-tr[data-kind=researcher],.auto-drop[data-kind=researcher]{--kc:#7fc6a8}.auto-tr[data-kind=fixer],.auto-drop[data-kind=fixer]{--kc:#d9a34c}
 .auto-tr:hover{background:linear-gradient(90deg,color-mix(in srgb,var(--kc) 9%,transparent),transparent 45%)}
@@ -231,13 +231,13 @@
 .auto-tr[data-key^="role:"] .auto-pip[data-tone=review]{background:#3987e5c0}
 .auto-pip[data-tone=problem]{background:#e6aaa8c0}
 .auto-pip[data-tone=running]{background:#d9c48ab3}
-/* Wide enough for Open session and ⋯, the widest a row's actions get, so they never cover the run strip. */
 .c-act{display:flex;align-items:center;justify-content:flex-end;gap:4px}
 .auto-run{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 12px 0 10px;border:1px solid #3987e559;border-radius:999px;background:transparent;color:#a9c9f2;font-size:12px;font-weight:600;white-space:nowrap;transition:background .12s,color .12s,border-color .12s}
 .auto-run svg{width:11px;height:11px;fill:#7fb0ef;stroke:#7fb0ef;stroke-width:1.5;stroke-linejoin:round}
 .auto-run:hover{background:#2b64ad;border-color:#3f8be0;color:#fff}.auto-run:hover svg{fill:#fff;stroke:#fff}
 .auto-run:disabled{opacity:.6}
-.auto-run.auto-live{border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
+/* Open, with its live dot, takes no more room than Run, so a running row keeps Run's place. */
+.auto-run.auto-live{gap:5px;padding:0 10px 0 9px;border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
 .auto-more{position:relative}
 .auto-more-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:none;color:#7c7f87}
 .auto-more-button svg{width:14px;height:14px;fill:currentColor}
@@ -290,12 +290,12 @@
 .auto-drop .auto-run-what{flex-wrap:wrap;gap:2px 12px;padding:4px 0}
 @media(max-width:1500px){.auto-drop{grid-template-columns:minmax(0,1fr)}.auto-drop .auto-dag{width:fit-content;max-width:100%}}
 .auto-tr>.c-name{margin-left:-8px}
-@media(max-width:1250px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 170px 120px 148px 36px;gap:14px}.auto-tr>.c-name{margin-left:0}.auto-tr>.auto-strip{display:none}}
-@media(max-width:1000px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 160px 148px 36px}.auto-tr>.c-next{display:none}}
+@media(max-width:1250px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 170px 120px 96px 36px;gap:14px}.auto-tr>.c-name{margin-left:0}.auto-tr>.auto-strip{display:none}}
+@media(max-width:1000px){.auto-tr{grid-template-columns:34px minmax(0,1fr) 160px 96px 36px}.auto-tr>.c-next{display:none}}
 @media(max-width:760px){
   .auto-search kbd{display:none}
   .auto-tr{grid-template-columns:34px minmax(0,1fr) auto;grid-template-areas:"tile name sw" ". sched act";gap:8px 12px;padding:12px 6px 12px 8px}
-  .auto-tr>.auto-tile{grid-area:tile;align-self:start}.auto-tr>.c-name{grid-area:name;margin-left:0}.auto-tr>.c-sw{grid-area:sw;align-self:start;justify-self:end;margin-top:2px}
+  .auto-tr>.auto-tile{grid-area:tile;align-self:start}.auto-tr>.c-name{grid-area:name;margin-left:0}.auto-tr>.c-sw{grid-area:sw;align-self:start;margin-top:2px}
   .auto-tr>.c-sched{grid-area:sched;align-self:center}.auto-tr>.c-act{grid-area:act}.auto-tr>.c-next,.auto-tr>.auto-strip,.auto-tr .auto-more{display:none}
   .auto-ex,.auto-ex-sep{display:none}
   .auto-drop{padding:4px 12px 0 14px}

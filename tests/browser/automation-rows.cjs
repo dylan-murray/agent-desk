@@ -40,12 +40,13 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
  const scheduled=rows.nth(2),running=rows.nth(3);
  assert.equal(await scheduled.locator('.c-sched').innerText(),'2 times · all on');
  assert.equal(await scheduled.locator('.auto-switch').getAttribute('aria-checked'),'true');
- assert.equal(await running.locator('.auto-run').innerText(),'Open session');
- // Open session is the widest a row's actions get: it keeps to its own column, clear of the run strip.
+ assert.equal(await running.locator('.auto-run').innerText(),'Open');
+ assert.equal(await running.locator('.auto-run').getAttribute('aria-label'),'Open session');
+ // Open, with its live dot, is no wider than Run, so a running row keeps the same layout: clear of the run strip, inside its column.
  for(const width of [1920,1500,1200,900]){await page.setViewportSize({width,height:1000});
   const gap=await running.evaluate(r=>{const strip=r.querySelector('.auto-strip'),b=r.querySelector('.auto-run').getBoundingClientRect(),cell=r.querySelector('.c-act').getBoundingClientRect();
    return {strip:strip&&getComputedStyle(strip).display!=='none'?b.left-strip.getBoundingClientRect().right:null,cell:Math.min(b.left-cell.left,cell.right-b.right)};});
-  assert.ok(gap.cell>=0,`at ${width}px Open session spills ${-gap.cell}px out of its column`);if(gap.strip!==null)assert.ok(gap.strip>=0,`at ${width}px Open session covers ${-gap.strip}px of the run strip`);}
+  assert.ok(gap.cell>=0,`at ${width}px Open spills ${-gap.cell}px out of its column`);if(gap.strip!==null)assert.ok(gap.strip>=0,`at ${width}px Open covers ${-gap.strip}px of the run strip`);}
  await page.setViewportSize({width:1500,height:1000});
  assert.equal(await rows.nth(1).locator('.auto-badge').getAttribute('data-tone'),'problem');
  // Opening the row shows what it watches and its last report.
@@ -126,5 +127,5 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
  assert.ok(await rows.first().evaluate(row=>row.getBoundingClientRect().right<=innerWidth&&document.documentElement.scrollWidth<=innerWidth),'the row fits at 390px');
  await page.screenshot({path:evidence('agentdesk-automation-rows-mobile.png')});
  assert.deepEqual(errors,[]);
- console.log('PASS: automation rows: kind icon, name, badge, last run, schedule, switch, an outlined Run (or Open session while running) and ⋯; Open report jumps to it in the Inbox; the opened row shows scope and report, a Run history page per automation with last session, Run now, Edit and Delete; keyboard dropdown of recent runs; delete asks in-app, refusal stays visible, delete removes one, delete names and removes its schedules; 390px; mocked APIs');
+ console.log('PASS: automation rows: kind icon, name, badge, last run, schedule, switch, an outlined Run (or Open while running) and ⋯; Open report jumps to it in the Inbox; the opened row shows scope and report, a Run history page per automation with last session, Run now, Edit and Delete; keyboard dropdown of recent runs; delete asks in-app, refusal stays visible, delete removes one, delete names and removes its schedules; 390px; mocked APIs');
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exit(1)});
