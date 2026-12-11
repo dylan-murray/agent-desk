@@ -218,7 +218,7 @@ def diff_model(repo: Path, base: str, untracked: bool, head: str | None = None, 
     digest = diff_digest(repo, base, text)
     branch = branch or git(repo, "rev-parse", "--abbrev-ref", "HEAD", check=False).strip()
     return {
-        "repo": str(repo), "branch": branch, "base": base, "digest": digest, "checked_out": not head,
+        "repo": str(repo), "branch": branch, "base": base, "head": head, "digest": digest, "checked_out": not head,
         "files": files,
         "additions": sum(f["additions"] for f in files),
         "deletions": sum(f["deletions"] for f in files),
@@ -1079,11 +1079,35 @@ def github_text(body: str | None) -> str:
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
 
+def github_line_map(model: dict, path: str, commit: str | None) -> dict | None:
+    """Where each line of `path` as GitHub numbered it (in `commit`, the one the comment was left on) is in the
+    file Review shows: the working tree for checked-out work, or the head commit of another PR. A line edited since
+    has no entry. None when the old version can't be read, so the comment keeps GitHub's numbers."""
+    import difflib
+
+    repo = Path(model["repo"])
+    if not commit or subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{commit}^{{commit}}"],
+                                    capture_output=True, check=False).returncode:
+        # A commit this clone hasn't fetched: the checked-out commit is the closest thing to what was pushed.
+        commit = model.get("head") or "HEAD"
+    if subprocess.run(["git", "-C", str(repo), "cat-file", "-e", f"{commit}:{path}"], capture_output=True, check=False).returncode:
+        return None
+    then = git(repo, "show", f"{commit}:{path}", check=False).splitlines()
+    now = file_text(repo, model["base"], path, "new", model.get("head")).splitlines()
+    if then == now:
+        return {n: n for n in range(1, len(then) + 1)}
+    found = {}
+    for a, b, size in difflib.SequenceMatcher(None, then, now, autojunk=False).get_matching_blocks():
+        found.update({a + k + 1: b + k + 1 for k in range(size)})
+    return found
+
+
 def import_github_reviews(notes: Notes, model: dict, data: dict, pr: str | None = None) -> dict:
     """Turn a PR's GitHub review comments, review summaries and conversation into
     notes authored by each GitHub user. Each GitHub item is imported once, marked
     with the PR it came from so it shows only while that PR is reviewed."""
     by_path = {f["path"]: f for f in model["files"]}
+    line_maps: dict = {}
     when = lambda c: (c.get("created_at") or c.get("submitted_at") or "")[:19].replace("T", " ")
     counts = {"comments": 0, "replies": 0, "reviews": 0, "conversation": 0, "approvals": 0}
     with notes._lock:
@@ -1119,6 +1143,16 @@ def import_github_reviews(notes: Notes, model: dict, data: dict, pr: str | None 
             side = "old" if c.get("side") == "LEFT" else "new"
             end = c.get("line")
             start = c.get("start_line") or end
+            # A new-side line is numbered in the commit the comment was left on; edits since then move it here.
+            if f and end and side == "new":
+                key = (path, c.get("commit_id"))
+                if key not in line_maps:
+                    line_maps[key] = github_line_map(model, path, c.get("commit_id"))
+                moved = line_maps[key]
+                if moved is not None:
+                    start, end = moved.get(start), moved.get(end)
+                    if start is None or end is None:
+                        start = end = None
             item: dict = {"kind": "file", "file": path, "comment": body if end else f"[outdated] {body}"}
             if f and end:
                 lines = [
