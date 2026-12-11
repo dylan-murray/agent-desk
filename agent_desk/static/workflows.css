@@ -236,8 +236,15 @@
 .auto-run svg{width:11px;height:11px;fill:#7fb0ef;stroke:#7fb0ef;stroke-width:1.5;stroke-linejoin:round}
 .auto-run:hover{background:#2b64ad;border-color:#3f8be0;color:#fff}.auto-run:hover svg{fill:#fff;stroke:#fff}
 .auto-run:disabled{opacity:.6}
-/* Open, with its live dot, takes no more room than Run, so a running row keeps Run's place. */
-.auto-run.auto-live{gap:5px;padding:0 10px 0 9px;border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
+/* A running row keeps Run's place: a spinner and a stopwatch, turning to Open on hover or focus. */
+.auto-run.auto-live{width:64px;gap:5px;padding:0 8px;justify-content:center;border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3;font-variant-numeric:tabular-nums;letter-spacing:-.1px}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
+.auto-run.auto-live svg{fill:none;stroke-width:2}
+.auto-spinner{flex:none;width:12px!important;height:12px!important;animation:auto-spin 1s linear infinite}
+.auto-spinner circle{stroke-linecap:round}.auto-spinner .track{stroke:#7fc6a833}.auto-spinner .arc{stroke:#9fd8bf;stroke-dasharray:9 40}
+@keyframes auto-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.auto-spinner{animation:none}}
+.auto-live-go{display:none;align-items:center;gap:4px}.auto-run.auto-live:hover .auto-live-time,.auto-run.auto-live:hover .auto-spinner,.auto-run.auto-live:focus-visible .auto-live-time,.auto-run.auto-live:focus-visible .auto-spinner{display:none}.auto-run.auto-live:hover .auto-live-go,.auto-run.auto-live:focus-visible .auto-live-go{display:inline-flex}
+.auto-run.auto-live .auto-live-go svg{width:9px;height:9px;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .auto-more{position:relative}
 .auto-more-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:none;color:#7c7f87}
 .auto-more-button svg{width:14px;height:14px;fill:currentColor}

@@ -235,11 +235,19 @@
   }
   function runButtons(item,cls,label='Run now'){
     const live=item.kind==='automation'&&item.tone==='running'&&item.run?.terminal_id;
-    // In a row it is as small as Run, so it fits Run's place; the full name is its tooltip and accessible name.
-    if(live){const row=cls==='auto-run',open=button(row?'Open':'Open session',()=>openSession(item.run));open.classList.add(cls,'auto-live');if(row){open.title='Open session';open.setAttribute('aria-label','Open session');}open.insertAdjacentHTML('afterbegin','<span class="automation-pulse" aria-hidden="true"></span>');return [open];}
+    // In a row it shows how long the pass has run, in Run's place, and turns to Open on hover; its accessible name says both.
+    if(live&&cls==='auto-run'){const open=button('',()=>openSession(item.run));open.classList.add(cls,'auto-live');open.title='Open session';
+      open.innerHTML=SPINNER+'<span class="auto-live-time" aria-hidden="true"></span><span class="auto-live-go" aria-hidden="true">Open<svg viewBox="0 0 10 10"><path d="M3 7l4-4M3.5 3H7v3.5"/></svg></span>';
+      open.dataset.since=item.run.created;tickLive(open);return [open];}
+    if(live){const open=button('Open session',()=>openSession(item.run));open.classList.add(cls,'auto-live');open.insertAdjacentHTML('afterbegin','<span class="automation-pulse" aria-hidden="true"></span>');return [open];}
     if(item.kind==='workflow'&&item.workflow.trigger==='event')return [];
     const run=button(label,()=>item.kind==='automation'?window.automationActions.run(item.role):runWorkflow(item.workflow));run.classList.add(cls);run.insertAdjacentHTML('afterbegin',ICONS.play);if(label!=='Run now')run.setAttribute('aria-label',label+' '+item.name);return [run];
   }
+  const SPINNER='<svg class="auto-spinner" viewBox="0 0 12 12" aria-hidden="true"><circle class="track" cx="6" cy="6" r="4.6"/><circle class="arc" cx="6" cy="6" r="4.6"/></svg>';
+  // A stopwatch: m:ss under an hour, then 1h 05.
+  function stopwatch(seconds){const s=Math.max(0,Math.floor(seconds)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?`${h}h ${String(m).padStart(2,'0')}`:`${m}:${String(s%60).padStart(2,'0')}`;}
+  function tickLive(el){const text=stopwatch(Date.now()/1000-Number(el.dataset.since));el.querySelector('.auto-live-time').textContent=text;el.setAttribute('aria-label',`Open session, running ${text}`);}
+  setInterval(()=>document.querySelectorAll('.auto-run.auto-live[data-since]').forEach(tickLive),1000);
   async function openSession(run){await window.refresh?.();if(!agents.some(a=>a.id===run.terminal_id))throw Error('That terminal is no longer open. Its report is in your Inbox.');demo=false;selectPane(run.terminal_id);}
   const runsOf=item=>item.kind==='automation'?window.automationActions.state().runs.filter(r=>r.role_id===item.role.id):data.flows.filter(f=>f.workflow_id===item.workflow.id);
   function runLine(item,run){

@@ -40,9 +40,16 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
  const scheduled=rows.nth(2),running=rows.nth(3);
  assert.equal(await scheduled.locator('.c-sched').innerText(),'2 times · all on');
  assert.equal(await scheduled.locator('.auto-switch').getAttribute('aria-checked'),'true');
- assert.equal(await running.locator('.auto-run').innerText(),'Open');
- assert.equal(await running.locator('.auto-run').getAttribute('aria-label'),'Open session');
- // Open, with its live dot, is no wider than Run, so a running row keeps the same layout: clear of the run strip, inside its column.
+ // A running row shows a stopwatch in Run's place, ticking, and Open on hover; its accessible name says both.
+ const live=running.locator('.auto-run');
+ assert.match(await live.innerText(),/^\d+:\d\d$/);
+ assert.match(await live.getAttribute('aria-label'),/^Open session, running \d+:\d\d$/);
+ const before=await live.locator('.auto-live-time').innerText();
+ await page.waitForFunction(([el,was])=>el.textContent!==was,[await live.locator('.auto-live-time').elementHandle(),before],{timeout:3000});
+ assert.equal(await live.locator('.auto-spinner').evaluate(s=>getComputedStyle(s).width),'12px','the spinner is never squeezed');
+ await live.hover();assert.equal(await live.innerText(),'Open');await page.mouse.move(0,0);
+ // It is no wider than Run, so a running row keeps the same layout: clear of the run strip, inside its column, its content inside it.
+ assert.equal(await live.evaluate(b=>b.scrollWidth<=b.clientWidth),true,'the stopwatch fits inside its button');
  for(const width of [1920,1500,1200,900]){await page.setViewportSize({width,height:1000});
   const gap=await running.evaluate(r=>{const strip=r.querySelector('.auto-strip'),b=r.querySelector('.auto-run').getBoundingClientRect(),cell=r.querySelector('.c-act').getBoundingClientRect();
    return {strip:strip&&getComputedStyle(strip).display!=='none'?b.left-strip.getBoundingClientRect().right:null,cell:Math.min(b.left-cell.left,cell.right-b.right)};});
