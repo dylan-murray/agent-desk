@@ -188,7 +188,6 @@
 .auto-tr:focus-visible{outline:2px solid #4c8cdb;outline-offset:-2px}
 .auto-empty{margin:0;padding:14px 10px;color:var(--ink-muted);font-size:12px}
 .auto-group{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:13px 14px 10px;border-bottom:1px solid #ffffff17;background:#161618;cursor:default}
-.auto-group:not(:first-child){border-top:1px solid #ffffff17;margin-top:14px}
 #workflows-page .auto-group h2{display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-1)}
 #workflows-page .auto-group[data-kind=workflow] h2{color:#cfc2f2}
 .auto-group-count{padding:1px 7px;border-radius:9px;background:#ffffff12;font-size:10.5px;letter-spacing:0;color:var(--ink-muted);font-variant-numeric:tabular-nums}

@@ -417,7 +417,7 @@
     if(detailKey){renderDetail(all.find(item=>item.key===detailKey));return;}
     const focused=document.activeElement?.closest?.('#automation-table .auto-tr[data-key]')?.dataset.key;
     const table=$id('automation-table');table.replaceChildren();
-    if(!all.length)table.append(node('p','Nothing here yet. Make one with ＋ New automation, or chain steps together with ＋ Workflow.','auto-empty'));
+    if(!all.length)table.append(node('p','Nothing here yet. Make one with ＋ New task, or chain tasks together with ＋ Workflow.','auto-empty'));
     if(all.length&&!shown.length&&query){const empty=node('p','','auto-empty');empty.append(`Nothing matches “${$id('automation-search').value.trim()}”. `,link('Clear search',()=>clearSearch(true)));table.append(empty);}
     const grouped=roles.length&&flows.length;
     for(const [kind,title,about] of GROUPS){

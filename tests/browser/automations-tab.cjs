@@ -36,7 +36,7 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   check('the tab is named Automations',()=>{assert.equal(page1.crumb,'Automations');assert.equal(page1.title,'Automations');});
   check('the heading is the bolt and title with one line of counts under it; the scheduler only speaks up when it needs a restart',()=>{assert.equal(page1.scheduler,'');assert.equal(page1.intro,0);assert.ok(page1.bolt);assert.match(page1.counts,/^2 tasks 1 workflow (1 needs a look )?\d on a schedule/);});
   check('one list with no tabs or column header, tasks and workflows each under a heading with its count, and no shared map or history under it',()=>{assert.equal(page1.tabs,0);assert.equal(page1.columnHeader,0);assert.deepEqual(page1.groups.map(g=>g[0]),['Tasks2','Workflows1']);assert.ok(page1.groups.every(g=>g[1]),'each heading sits over its rows');assert.equal(page1.detail,true);});
-  check('the page makes automations and workflows; no cards, panel, schedule table or launch configurations',()=>{assert.deepEqual(page1.actions.slice(-2),['＋ Workflow','＋ New automation']);assert.equal(page1.old,false);});
+  check('the page makes automations and workflows; no cards, panel, schedule table or launch configurations',()=>{assert.deepEqual(page1.actions.slice(-2),['＋ Workflow','＋ New task']);assert.equal(page1.old,false);});
   await page.screenshot({path:evidence('automations-tab-01-page.png')});
   const headerOf=()=>page.evaluate(()=>{const shown=[...document.querySelectorAll('main>.page')].find(p=>!p.classList.contains('hidden')),h=shown.querySelector('.page-head h1'),tile=shown.querySelector('.page-head .page-tile'),back=shown.querySelector('.page-back');const at=e=>[Math.round(e.getBoundingClientRect().x),Math.round(e.getBoundingClientRect().y)];return {title:h.textContent,size:getComputedStyle(h).fontSize,at:at(h),tile:at(tile),tint:tile.dataset.tint,back:[back.textContent,...at(back)],summary:!!shown.querySelector('.page-head+.page-sum'),glow:getComputedStyle(shown).backgroundImage};});
   const headers=[await headerOf()];
@@ -137,7 +137,7 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
   check('anything that still opens the old Automations page lands here',()=>assert.ok(routed));
   await page.locator('#new-special-agent').click();
   const automationDialog=await page.locator('#special-agent-dialog').evaluate(d=>d.open);
-  check('＋ New automation opens the automation dialog',()=>assert.ok(automationDialog));
+  check('＋ New task opens the automation dialog',()=>assert.ok(automationDialog));
   await page.locator('#special-agent-dialog .close-dialog').click();
 
   // The builder: a step is an automation or a command. Apps aren't offered for new steps.
