@@ -41,6 +41,12 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
  assert.equal(await scheduled.locator('.c-sched').innerText(),'2 times · all on');
  assert.equal(await scheduled.locator('.auto-switch').getAttribute('aria-checked'),'true');
  assert.equal(await running.locator('.auto-run').innerText(),'Open session');
+ // Open session is the widest a row's actions get: it keeps to its own column, clear of the run strip.
+ for(const width of [1920,1500,1200,900]){await page.setViewportSize({width,height:1000});
+  const gap=await running.evaluate(r=>{const strip=r.querySelector('.auto-strip'),b=r.querySelector('.auto-run').getBoundingClientRect(),cell=r.querySelector('.c-act').getBoundingClientRect();
+   return {strip:strip&&getComputedStyle(strip).display!=='none'?b.left-strip.getBoundingClientRect().right:null,cell:Math.min(b.left-cell.left,cell.right-b.right)};});
+  assert.ok(gap.cell>=0,`at ${width}px Open session spills ${-gap.cell}px out of its column`);if(gap.strip!==null)assert.ok(gap.strip>=0,`at ${width}px Open session covers ${-gap.strip}px of the run strip`);}
+ await page.setViewportSize({width:1500,height:1000});
  assert.equal(await rows.nth(1).locator('.auto-badge').getAttribute('data-tone'),'problem');
  // Opening the row shows what it watches and its last report.
  await first.locator('.auto-line').click();
