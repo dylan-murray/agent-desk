@@ -117,6 +117,9 @@
     return {roles,flows};
   }
   let openKey=null,detailKey=null,menuKey=null,needsLook=false,tableSignature='';
+  // Automations and workflows are listed apart, each under its heading, when there are both.
+  const GROUPS=[['automation','Automations','One agent with one job, run when you ask or on a schedule.'],
+                ['workflow','Workflows','Automations run as steps, each starting once the steps before it finish.']];
   const rerender=()=>{tableSignature='';renderAutomationTable();};
   const focusRow=key=>$id('automation-table').querySelector(`.auto-tr[data-key="${CSS.escape(key)}"]`)?.focus();
   function openDetail(key){detailKey=key;openKey=null;menuKey=null;historyFilters.state='all';expandedRuns.clear();rerender();$id('workflows-page').scrollTop=0;$id('automation-back').focus({preventScroll:true});}
@@ -388,7 +391,8 @@
     const need=all.filter(needsLookAt).length,on=all.filter(item=>item.schedules.some(s=>s.enabled&&timed(s))).length;
     const due=all.flatMap(item=>item.schedules).filter(s=>s.enabled&&s.next_due).sort((a,b)=>a.next_due-b.next_due)[0];
     const part=(value,text,cls)=>{const span=node('span','',cls||'');span.append(node('b',String(value)),' '+text);return span;};
-    const parts=[matching===null?part(all.length,all.length===1?'automation or workflow':'automations and workflows'):part(matching,`of ${all.length} match`)];
+    const autos=all.filter(item=>item.kind==='automation').length,flows=all.length-autos;
+    const parts=matching!==null?[part(matching,`of ${all.length} match`)]:[autos&&part(autos,autos===1?'automation':'automations'),flows&&part(flows,flows===1?'workflow':'workflows')].filter(Boolean);
     if(need){const toggle=node('button','','auto-count-filter problem');toggle.type='button';toggle.setAttribute('aria-pressed',String(needsLook));toggle.title=needsLook?'Show all of them again':'Show only the ones that need a look';
       toggle.append(node('b',String(need)),' '+(need===1?'needs a look':'need a look'));if(needsLook)toggle.append(node('span','×','auto-count-x'));
       toggle.onclick=()=>{needsLook=!needsLook;openKey=null;rerender();$id('automation-counts').querySelector('.auto-count-filter')?.focus();};parts.push(toggle);}
@@ -415,7 +419,12 @@
     const table=$id('automation-table');table.replaceChildren();
     if(!all.length)table.append(node('p','Nothing here yet. Make one with ＋ New automation, or chain steps together with ＋ Workflow.','auto-empty'));
     if(all.length&&!shown.length&&query){const empty=node('p','','auto-empty');empty.append(`Nothing matches “${$id('automation-search').value.trim()}”. `,link('Clear search',()=>clearSearch(true)));table.append(empty);}
-    for(const item of shown){table.append(tableRow(item));if(item.key===openKey)table.append(rowDrop(item));}
+    const grouped=roles.length&&flows.length;
+    for(const [kind,title,about] of GROUPS){
+      const items=shown.filter(item=>item.kind===kind);if(!items.length)continue;
+      if(grouped){const head=node('div','','auto-group');head.dataset.kind=kind;const h=node('h2',title);h.append(node('span',String(items.length),'auto-group-count'));head.append(h,node('p',about,'auto-group-about'));table.append(head);}
+      for(const item of items){table.append(tableRow(item));if(item.key===openKey)table.append(rowDrop(item));}
+    }
     if(focused&&!menuKey)focusRow(focused);
     fitDags();
   }

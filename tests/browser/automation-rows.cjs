@@ -46,6 +46,12 @@ const {chromium}=require('playwright');const withAccounts=require('./accounts-fi
  await first.locator('.auto-line').click();
  assert.equal(await page.locator('.auto-drop .auto-scope').innerText(),store.roles[0].scope);
  assert.equal(await page.locator('.auto-drop .auto-report').innerText(),'Found 3 threads that need a reply.');
+ // However long its report, recent runs keep room for a whole run line: no duration hangs past the panel.
+ await page.setViewportSize({width:1920,height:1000});
+ await page.locator('.auto-drop .auto-report span').evaluate(s=>{s.textContent='A fixture report that runs on and on. '.repeat(12);});
+ const spill=await page.locator('.auto-drop').evaluate(d=>Math.max(...[...d.querySelectorAll('.auto-run-took')].map(t=>t.getBoundingClientRect().right-d.getBoundingClientRect().right)));
+ assert.ok(spill<=0,`a run's duration sits ${spill}px past the panel`);
+ await page.setViewportSize({width:1500,height:1000});
  await first.locator('.auto-line').click();
  // Run history opens its page: the last session, Run now, Edit and Delete.
  await openPage(first);
