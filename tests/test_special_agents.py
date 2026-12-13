@@ -132,13 +132,25 @@ class SpecialAgentTests(unittest.TestCase):
         prompt = launch_payload(self.role, run, 'http://127.0.0.1:4310', Path('/tmp'))['argv'][-1]
         self.assertIn('follows up on your own earlier report, "Slack triage · review"', prompt)
         self.assertIn("The user's reply:\nYes, include #ops from now on.", prompt)
-        self.assertIn('Your earlier report:\n# Triage digest', prompt)
-        self.assertIn('shown for context only', prompt)
+        earlier = Path(run['context']['output_dir']) / 'earlier-report.md'
+        self.assertIn('Read your earlier report first: ' + str(earlier), prompt)
+        self.assertTrue(earlier.read_text(encoding='utf-8').startswith('# Triage digest'))
+        self.assertIn('for context only', prompt)
         # The reply is part of the run's frozen context, so a relaunch of this run says the same thing.
         self.assertEqual(self.store.run_context(run['id'])['follow_up']['reply'], 'Yes, include #ops from now on.')
         for bad in (dict(id=report['id'], reply='   '), dict(id=report['id'], reply='x' * 4001), dict(id='missing', reply='Hi')):
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 self.store.follow_up(bad)
+
+    def test_a_follow_up_to_a_long_report_still_fits_a_command(self):
+        # A terminal refuses any argument over 10,000 characters; a report may be 12,000 and a reply 4,000.
+        first = self.store.start_run(self.role['id'])
+        report = self.store.report(dict(run_id=first['id'], state='review', detail='A long fixture report. ' * 600))
+        _, follow_up = self.store.follow_up(dict(id=report['id'], reply='y' * 4000))
+        run = self.store.start_run(self.role['id'], None, follow_up)
+        argv = launch_payload(self.role, run, 'http://127.0.0.1:4310', Path('/tmp'))['argv']
+        self.assertLessEqual(max(map(len, argv)), 10000)
+        self.assertEqual(len((Path(run['context']['output_dir']) / 'earlier-report.md').read_text(encoding='utf-8')), 12000)
 
     def test_delete_keeps_reports_and_refuses_while_a_run_is_active(self):
         finding = self.store.publish(dict(role_id=self.role['id'], event_key='thread:1', title='Action', detail='Evidence'))
