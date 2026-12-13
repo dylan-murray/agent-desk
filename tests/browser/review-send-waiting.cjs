@@ -67,6 +67,10 @@ let desk, browser;const reviews = [];
   assert.deepEqual(first.tasks(), [], 'nothing is typed while the agent is mid-turn');
   assert.equal(await first.send.getAttribute('data-gc'), 'waiting', 'still waiting, not claiming it was sent');
   await first.send.screenshot({path: evidence('review-send-waiting.png')});
+  // A status check that fails does not end the wait: the ones after it still see the delivery.
+  let failedOnce = false;
+  await first.page.route('**/_ground-control/status', route => {if (failedOnce) return route.continue();failedOnce = true;return route.abort();});
+  await until(() => failedOnce, 10000, 'a status check to fail');
   fs.unlinkSync(first.busy);
   await until(() => first.tasks().length === 1, 15000, 'the desk to type the feedback in');
   await first.page.waitForTimeout(3000);

@@ -5,7 +5,8 @@ const {createHash} = require('node:crypto');
 const {execFileSync} = require('node:child_process');
 const {releaseTag} = require('./version.cjs');
 
-const imageName = 'Agent-Desk-arm64.dmg';
+// The DMG is for first installs; the zip is what installed apps download through update.electronjs.org.
+const assetNames = ['Agent-Desk-arm64.dmg', 'Agent-Desk-darwin-arm64.zip'];
 
 function publishRelease({directory, root = path.resolve(__dirname, '../..'), env = process.env, gh = args => execFileSync('gh', args, {encoding: 'utf8', env})}) {
   const tag = releaseTag(root, env);
@@ -16,12 +17,14 @@ function publishRelease({directory, root = path.resolve(__dirname, '../..'), env
   if (!repository || repository !== env.GITHUB_REPOSITORY || !env.GH_TOKEN) {
     throw Error('Publishing requires the current repository and GITHUB_TOKEN');
   }
-  const image = path.resolve(directory, imageName);
-  const checksum = `${image}.sha256`;
-  const digest = createHash('sha256').update(fs.readFileSync(image)).digest('hex');
-  if (fs.readFileSync(checksum, 'utf8') !== `${digest}  ${imageName}\n`) {
-    throw Error('DMG checksum mismatch; refusing to publish');
-  }
+  const files = assetNames.flatMap(name => {
+    const asset = path.resolve(directory, name), checksum = `${asset}.sha256`;
+    const digest = createHash('sha256').update(fs.readFileSync(asset)).digest('hex');
+    if (fs.readFileSync(checksum, 'utf8') !== `${digest}  ${name}\n`) {
+      throw Error(`${name} checksum mismatch; refusing to publish`);
+    }
+    return [asset, checksum];
+  });
 
   // The release-by-tag REST endpoint only promises published releases. Listing
   // with the write token also finds interrupted drafts, including older pages.
@@ -48,11 +51,11 @@ function publishRelease({directory, root = path.resolve(__dirname, '../..'), env
     gh(['release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--title', tag, '--generate-notes',
       '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.']);
   }
-  // Replace both files on retry so a partial draft cannot publish a previous
-  // build's image with this build's checksum. Published assets are skipped.
-  gh(['release', 'upload', tag, image, checksum, '--repo', repository, '--clobber']);
+  // Replace every file on retry so a partial draft cannot publish a previous
+  // build's asset with this build's checksum. Published assets are skipped.
+  gh(['release', 'upload', tag, ...files, '--repo', repository, '--clobber']);
   gh(['release', 'edit', tag, '--repo', repository, '--verify-tag', '--draft=false']);
-  return `Published ${tag} with the tested DMG and SHA-256 checksum.`;
+  return `Published ${tag} with the tested DMG, update zip and SHA-256 checksums.`;
 }
 
 if (require.main === module) {

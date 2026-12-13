@@ -465,5 +465,142 @@ class PullRequestSwitchTests(unittest.TestCase):
         self.assertEqual(review_app.github_remotes(self.repo), {'fixture/project': 'origin', 'someone/project-fork': 'fork'})
 
 
+FAKE_BRIDGE = '''import json, sys
+from pathlib import Path
+event, states = json.load(sys.stdin), Path(STATES)
+route = {'submission_id': event['submission_id'], 'session_id': event['destination']['session_id']}
+if event.get('type') == 'status':
+    queue = json.loads(states.read_text())
+    state = queue.pop(0) if len(queue) > 1 else queue[0]
+    states.write_text(json.dumps(queue))
+    print(json.dumps(route | {'state': state, 'detail': ''}))
+else:
+    print(json.dumps(route | {'accepted': True, 'queued': True}))
+'''
+
+
+class HeldSendStatusTests(unittest.TestCase):
+    """Review follows a send the desk held for a busy agent until the desk says how it ended."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        root = Path(self.temp.name)
+        sys.path.insert(0, str(BUNDLED / 'code-review'))
+        try:
+            import argparse
+            import ground_control_feedback
+        finally:
+            sys.path.remove(str(BUNDLED / 'code-review'))
+        self.states = root / 'states.json'
+        bridge = root / 'bridge.py'
+        bridge.write_text(FAKE_BRIDGE.replace('STATES', repr(str(self.states))))
+        parser = argparse.ArgumentParser()
+        ground_control_feedback.add_arguments(parser)
+        args = parser.parse_args(['--feedback-adapter', 'command', '--feedback-command', json.dumps([sys.executable, str(bridge)]),
+                                  '--session-id', 'terminal-fixture', '--agent-name', 'Claude'])
+        notes = [{'id': 1, 'kind': 'general', 'comment': 'Fixture note', 'status': 'open'}]
+        environment = patch.dict(os.environ, {'GROUND_CONTROL_DATA_DIR': str(root / 'submissions')})
+        environment.start()
+        self.addCleanup(environment.stop)
+        (root / 'project').mkdir()
+        self.feedback = ground_control_feedback.Feedback(args, 'code-review', root / 'project', root / 'notes.json', lambda: notes)
+
+    def state(self):
+        return self.feedback.status()['submission']['state']
+
+    def held(self, *states):
+        self.states.write_text(json.dumps(list(states)))
+        self.feedback.submit()
+        self.assertEqual(self.state(), 'waiting', 'the desk held it for a busy agent') if states[0] == 'queued' else None
+
+    def test_a_check_that_lands_while_the_desk_is_typing_it_in_does_not_end_the_wait(self):
+        # The desk marks a held send uncertain for the moment it types it in, then sent.
+        self.held('queued', 'uncertain', 'sent')
+        self.assertEqual(self.state(), 'waiting', 'still being typed in: not yet a verdict')
+        self.assertEqual(self.state(), 'queued', 'delivered')
+
+    def test_a_send_still_uncertain_well_after_it_began_is_reported_as_interrupted(self):
+        self.held('queued', 'uncertain')
+        self.assertEqual(self.state(), 'waiting')
+        self.feedback.UNCERTAIN_GRACE = 0  # as if the desk has said uncertain for longer than any typing takes
+        self.assertEqual(self.state(), 'uncertain')
+
+    def test_a_failure_the_desk_reports_ends_the_wait(self):
+        self.held('queued', 'failed')
+        self.assertEqual(self.state(), 'failed')
+
+
+class GitHubCommentLineTests(unittest.TestCase):
+    """GitHub numbers a comment's lines in the commit it was left on; Review numbers them in the file as it is now."""
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.repo = Path(self.temp.name) / 'project'
+        self.repo.mkdir()
+        sys.path.insert(0, str(BUNDLED / 'code-review'))
+        try:
+            import review_app
+        finally:
+            sys.path.remove(str(BUNDLED / 'code-review'))
+        self.app = review_app
+        self.git('init', '-q', '-b', 'main')
+        (self.repo / 'greeter.py').write_text('def greet(name):\n    return "hi " + name\n')
+        self.git('add', '.')
+        self.git('commit', '-qm', 'Greeter')
+        self.base = self.git('rev-parse', 'HEAD')
+        self.git('checkout', '-q', '-b', 'feature')
+        # The pushed PR head: farewell's return is line 5.
+        (self.repo / 'greeter.py').write_text('def greet(name):\n    return "hi " + name\n\n\ndef farewell(name):\n    return "bye " + name\n')
+        self.git('commit', '-qam', 'Farewell')
+        self.head = self.git('rev-parse', 'HEAD')
+
+    def git(self, *args):
+        env = dict(os.environ, GIT_AUTHOR_NAME='Fixture', GIT_AUTHOR_EMAIL='fixture@example.com', GIT_COMMITTER_NAME='Fixture', GIT_COMMITTER_EMAIL='fixture@example.com')
+        return subprocess.run(['git', *args], cwd=self.repo, env=env, check=True, capture_output=True, text=True).stdout.strip()
+
+    def comment(self, line, commit=None, ident=1, start=None):
+        return {'id': ident, 'path': 'greeter.py', 'line': line, 'start_line': start, 'side': 'RIGHT', 'commit_id': commit or self.head,
+                'body': 'Use an f-string', 'user': {'login': 'maya'}, 'created_at': '2026-12-10T14:02:00Z'}
+
+    def imported(self, comments, head=None):
+        notes = self.app.Notes(Path(self.temp.name) / 'notes.json', self.repo)
+        model = self.app.diff_model(self.repo, self.base, True, head)
+        self.app.import_github_reviews(notes, model, {'comments': comments}, 'https://github.com/fixture/project/pull/7')
+        return notes.load()
+
+    def test_an_uncommitted_edit_above_a_comment_does_not_move_it_off_its_line(self):
+        # A docstring added since the push moves farewell's return from line 6 to line 7.
+        (self.repo / 'greeter.py').write_text('def greet(name):\n    return "hi " + name\n\n\ndef farewell(name):\n    """Say goodbye."""\n    return "bye " + name\n')
+        [note] = self.imported([self.comment(6)])
+        self.assertEqual((note['kind'], note['start'], note['end'], note['quote']), ('line', 7, 7, '    return "bye " + name'))
+
+    def test_a_range_moves_with_its_lines(self):
+        (self.repo / 'greeter.py').write_text('# greeter\ndef greet(name):\n    return "hi " + name\n\n\ndef farewell(name):\n    return "bye " + name\n')
+        [note] = self.imported([self.comment(6, start=5)])
+        self.assertEqual((note['start'], note['end'], note['quote']), (6, 7, 'def farewell(name):\n    return "bye " + name'))
+
+    def test_a_comment_on_a_line_changed_since_is_kept_on_its_file_as_outdated(self):
+        (self.repo / 'greeter.py').write_text('def greet(name):\n    return "hi " + name\n\n\ndef farewell(name):\n    return f"bye {name}"\n')
+        [note] = self.imported([self.comment(6)])
+        self.assertEqual((note['kind'], note['file']), ('file', 'greeter.py'))
+        self.assertTrue(note['comment'].startswith('[outdated] '), note['comment'])
+        self.assertNotIn('start', note)
+
+    def test_with_nothing_changed_since_the_push_a_comment_stays_where_github_put_it(self):
+        [note] = self.imported([self.comment(6)])
+        self.assertEqual((note['kind'], note['start'], note['end']), ('line', 6, 6))
+
+    def test_a_commit_this_clone_lacks_is_read_as_the_checked_out_commit(self):
+        (self.repo / 'greeter.py').write_text('def greet(name):\n    return "hi " + name\n\n\ndef farewell(name):\n    """Say goodbye."""\n    return "bye " + name\n')
+        [note] = self.imported([self.comment(6, commit='0' * 40)])
+        self.assertEqual((note['start'], note['end']), (7, 7))
+
+    def test_another_pull_request_is_numbered_by_its_own_head(self):
+        # Shown from Git without checking it out: the working tree's edits are not what is on screen.
+        (self.repo / 'greeter.py').write_text('# local edit\n' + (self.repo / 'greeter.py').read_text())
+        [note] = self.imported([self.comment(6)], head=self.head)
+        self.assertEqual((note['start'], note['end'], note['quote']), (6, 6, '    return "bye " + name'))
+
+
 if __name__ == '__main__':
     unittest.main()
