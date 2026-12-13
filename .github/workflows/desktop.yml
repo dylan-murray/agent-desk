@@ -211,9 +211,23 @@ jobs:
           xcrun stapler validate "$app"
           spctl --assess --type open --context context:primary-signature --verbose=2 "$dmg"
           xcrun stapler validate "$dmg"
-      - name: Checksum tested DMG
+      # update.electronjs.org serves the release's -darwin-arm64 .zip to installed apps; it must hold the same stapled app.
+      - name: Zip the tested app for in-app updates
+        working-directory: desktop/out
+        run: |
+          set -euo pipefail
+          ditto -c -k --sequesterRsrc --keepParent "Agent Desk-darwin-arm64/Agent Desk.app" make/Agent-Desk-darwin-arm64.zip
+          check="$(mktemp -d)"
+          ditto -x -k make/Agent-Desk-darwin-arm64.zip "$check"
+          codesign --verify --deep --strict "$check/Agent Desk.app"
+          spctl --assess --type execute --verbose=2 "$check/Agent Desk.app"
+          xcrun stapler validate "$check/Agent Desk.app"
+          rm -rf "$check"
+      - name: Checksum tested release assets
         working-directory: desktop/out/make
-        run: shasum -a 256 Agent-Desk-arm64.dmg > Agent-Desk-arm64.dmg.sha256
+        run: |
+          shasum -a 256 Agent-Desk-arm64.dmg > Agent-Desk-arm64.dmg.sha256
+          shasum -a 256 Agent-Desk-darwin-arm64.zip > Agent-Desk-darwin-arm64.zip.sha256
       - name: Upload tested release assets
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -221,6 +235,8 @@ jobs:
           path: |
             desktop/out/make/Agent-Desk-arm64.dmg
             desktop/out/make/Agent-Desk-arm64.dmg.sha256
+            desktop/out/make/Agent-Desk-darwin-arm64.zip
+            desktop/out/make/Agent-Desk-darwin-arm64.zip.sha256
           if-no-files-found: error
           compression-level: 0
           overwrite: true

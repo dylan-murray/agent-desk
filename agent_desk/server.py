@@ -46,7 +46,7 @@ from agent_desk.pane_editor import PaneEdits
 from agent_desk import pane_files
 from agent_desk.pull_requests import PullRequests
 from agent_desk.inbox_cleared import InboxCleared
-from agent_desk import saved_desks
+from agent_desk import desk_templates, saved_desks
 
 
 class ThreadingHTTPServer(http.server.ThreadingHTTPServer):
@@ -124,6 +124,8 @@ atexit.register(COORDINATORS.close)
 atexit.register(TERMINALS.close)
 SESSIONS = {}
 DESKS = Desks(DATA_DIR / 'desks.json')
+# Templates are kept per port, like desks: each app's desk keeps its own.
+TEMPLATES = desk_templates.DeskTemplates(DATA_DIR / 'desk-templates.json')
 PANE_EDITS = PaneEdits()
 PULL_REQUESTS = PullRequests(DATA_DIR / 'pull-requests.sqlite3', legacy=DATA_DIR / 'pull-requests.json')
 # The terminal supervisor's restart records for this port, which saving a desk reads.
@@ -897,7 +899,7 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json({'error': 'Terminal authentication required'}, 403)
             try:
                 size = int(self.headers.get('Content-Length', '0'))
-                if not 0 < size <= (3000000 if self.path in ('/api/editor/finish', '/api/files/write') else 100000):
+                if not 0 < size <= (3000000 if self.path in ('/api/editor/finish', '/api/files/write') else 1200000 if self.path in ('/api/desks/template-import', '/api/desks/template-save') else 100000):
                     raise ValueError('Invalid request size')
                 payload = json.loads(self.rfile.read(size))
                 if not isinstance(payload, dict):
@@ -1007,6 +1009,9 @@ class Handler(SimpleHTTPRequestHandler):
                     return self.send_json(model_router_action(self.path.rsplit('/', 1)[-1], payload))
                 if self.path == '/api/desks/limit' and not self.at_the_desk():
                     return self.send_json({'error': 'Only the user, at the desk, can change how many terminals a desk holds'}, 403)
+                # A template can run any command it holds, so only the person at the desk saves, imports, starts or deletes one.
+                if self.path in ('/api/desks/template-save', '/api/desks/template-import', '/api/desks/template-start', '/api/desks/template-delete') and not self.at_the_desk():
+                    return self.send_json({'error': 'Only the user, at the desk, can change or start desk templates'}, 403)
                 if self.path.startswith('/api/desks/'):
                     return self.send_json(desk_action(self.path.rsplit('/', 1)[-1], payload, self.pane_refusal))
                 if self.path.startswith('/api/plugins/'):
@@ -1309,7 +1314,80 @@ def desk_action(action, payload, refusal=lambda identity: None):
         return {'sessions': saved_desks.reopen_preview(record)}
     if action == 'limit':
         return {'terminal_limit': DESKS.set_terminal_limit(payload.get('limit'))}
+    if action.startswith('template'):
+        return template_action(action, payload)
     raise ValueError('Unknown desk action')
+
+
+def template_action(action, payload):
+    """Desk templates: what saving one would keep, saving, the list, reviewing one before it
+    starts, starting a desk from one, export, import and delete."""
+    if action == 'templates':
+        return {'templates': TEMPLATES.list()}
+    if action in ('template-preview', 'template-save'):
+        ids, layout = payload.get('ids'), saved_desks.layout(payload.get('layout'))
+        if not isinstance(ids, list) or len(ids) > 500 or any(not isinstance(i, str) for i in ids):
+            raise ValueError('List the sessions on the desk')
+        records = saved_desks.session_records(SESSION_RECORDS)
+        drop = {i for i in payload.get('drop') or [] if isinstance(i, str)}
+        name = payload.get('name') if action == 'template-save' else 'Preview'
+        template, left, refs = desk_templates.build(name, records, ids, layout, drop, payload.get('prompts'))
+        if action == 'template-preview':
+            # Each kept terminal by the id the page knows it by, with what will be kept for it.
+            from agent_desk.accounts import harness_of
+            by_ref = {t['ref']: t for t in template['terminals']}
+            sessions = [dict(by_ref[ref], id=i, runs=desk_templates.shown_command(by_ref[ref]),
+                             harness=harness_of(by_ref[ref].get('agent')) or by_ref[ref]['kind']) for i, ref in refs.items()]
+            return {'sessions': sessions, 'left': left}
+        if not template['terminals'] and not template['pages']:
+            raise ValueError('Nothing on this desk can be kept in a template')
+        return {'template': TEMPLATES.add(template), 'left': left, 'templates': TEMPLATES.list()}
+    if action == 'template-delete':
+        return {'templates': TEMPLATES.delete(payload.get('id'))}
+    if action == 'template-export':
+        template = TEMPLATES.get(payload.get('id'))
+        return {'file': desk_templates.file_of(template)}
+    if action == 'template-import':
+        return {'template': TEMPLATES.add(desk_templates.read_file(payload.get('template')), imported=True), 'templates': TEMPLATES.list()}
+    if action == 'template-review':
+        template = TEMPLATES.get(payload.get('id'))
+        return dict(desk_templates.summary(template), sessions=desk_templates.review(template),
+                    pages=template['pages'], layout=template['layout'])
+    if action == 'template-start':
+        return start_template(payload)
+    raise ValueError('Unknown desk action')
+
+
+def start_template(payload):
+    """A new desk from a template: every terminal starts fresh in its folder with its command, and the
+    page gets the layout to put them in. An agent whose account is missing here waits for the page
+    to pick one, or '' to leave it out; a terminal whose folder is gone is reported, not started."""
+    template = TEMPLATES.get(payload.get('id'))
+    choices = payload.get('accounts') if isinstance(payload.get('accounts'), dict) else {}
+    rows = {row['ref']: row for row in desk_templates.review(template)}
+    for terminal in template['terminals']:
+        row = rows[terminal['ref']]
+        if row.get('needs_account') and not row.get('missing_folder') and choices.get(terminal['ref']) != '' and not saved_desks.account_here(choices.get(terminal['ref'])):
+            raise ValueError(f'Pick an account for {terminal["name"]}: there is no “{terminal["agent"]}” account here')
+    desk = DESKS.create(template['name'] if payload.get('name') is None else payload['name'])
+    results = []
+    for terminal in template['terminals']:
+        ref, name, choice = terminal['ref'], terminal['name'], choices.get(terminal['ref'])
+        if rows[ref].get('needs_account') and choice == '':
+            continue
+        try:
+            if rows[ref].get('missing_folder'):
+                raise ValueError(f'Its folder {terminal["folder"]} does not exist here')
+            launch = desk_templates.launch_of(terminal, choice if rows[ref].get('needs_account') else None)
+            session = TERMINALS.launch(launch, desk=desk['id'])
+            results.append(dict(id=ref, new_id=session.id, name=name, resumed=False, detail='started fresh'))
+        except (ValueError, KeyError, OSError) as exc:
+            results.append(dict(id=ref, name=name, error=str(exc)))
+    # Web pages get new ids here, so two desks started from one template never share a page.
+    pages = {page['ref']: dict(id='web-' + secrets.token_hex(4), url=page['url'], name=page['name']) for page in template['pages']}
+    panes = [dict(id=pages[pane['ref']]['id'] if pane['ref'] in pages else pane['ref'], **({'rect': pane['rect']} if 'rect' in pane else {})) for pane in template['panes']]
+    layout = dict(layout=template['layout'], panes=panes, pages=list(pages.values()))
+    return dict(desk=desk, layout=layout, results=results, desks=DESKS.snapshot())
 
 
 def import_desk(payload):
@@ -1417,7 +1495,7 @@ def model_router_action(action, payload):
 
 
 def main():
-    global COORDINATORS, DESKS, DESKTOP, DEVELOPMENT, PEER, PULL_REQUESTS, SESSION_RECORDS, TERMINALS
+    global COORDINATORS, DESKS, DESKTOP, DEVELOPMENT, PEER, PULL_REQUESTS, SESSION_RECORDS, TEMPLATES, TERMINALS
     parser = argparse.ArgumentParser()
     parser.add_argument('--port', type=int, default=4310)
     parser.add_argument('--workspace-id', type=workspace_key, help='Desktop workspace ID; use a private Unix socket instead of TCP')
@@ -1451,6 +1529,7 @@ def main():
     COORDINATORS = CoordinatorRuntime(DATA_DIR / coordinator_file, TERMINALS, MAILBOX)
     DESKS = Desks(DATA_DIR / ('desks.json' if key == 4310 else f'desks-{key}.json'))
     suffix = '' if key == 4310 else f'-{key}'
+    TEMPLATES = desk_templates.DeskTemplates(DATA_DIR / f'desk-templates{suffix}.json')
     PULL_REQUESTS = PullRequests(DATA_DIR / f'pull-requests{suffix}.sqlite3', legacy=DATA_DIR / f'pull-requests{suffix}.json',
                                  output=lambda identity, cursor: TERMINALS.output(identity, cursor))
     SESSION_RECORDS = DATA_DIR / f'terminal-sessions-{key}.json'
