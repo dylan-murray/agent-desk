@@ -316,8 +316,12 @@ def destination(args):
 
 
 class Feedback:
+    # Seconds the desk may say a held send is uncertain (being typed in) before Review calls it interrupted.
+    UNCERTAIN_GRACE = 30
+
     def __init__(self, args, skill, target, notes_path, load_notes, on_submit=None, answer=None):
         self.destination = destination(args)
+        self.uncertain_since = {}
         self.skill = skill
         # How the agent replies on each note, when the tool has a way; it is the last sentence of the prompt.
         self.answer = answer
@@ -392,6 +396,13 @@ class Feedback:
             return row
         if not isinstance(ack, dict) or ack.get("submission_id") != row[0]:
             return row
+        # The desk says uncertain for the moment it is typing a held send in, then sent. Only an uncertain that
+        # outlasts any typing means the delivery broke off part way; counted from when it first said so, since
+        # a send can be held for minutes before typing starts.
+        if ack.get("state") == "uncertain":
+            since = self.uncertain_since.setdefault(row[0], time.monotonic())
+            if time.monotonic() - since < self.UNCERTAIN_GRACE:
+                return row
         detail = ack.get("detail") if isinstance(ack.get("detail"), str) and ack.get("detail").strip() else ""
         outcome = {
             "sent": ("queued", None),
@@ -777,7 +788,7 @@ body:has(#gc-feedback){padding-bottom:72px}
   const bad=['failed','uncertain','sending'].includes(s.state);
   mark(s.state==='queued'?(fresh||was==='waiting'?'sent':null):bad?'failed':s.state==='waiting'?'waiting':null,bad||s.state==='waiting'?status.textContent:'');if(s.state==='waiting')poll=setTimeout(refresh,3000);}
  function idle(s){status.textContent=dest.adapter==='manual'?'Save feedback, then copy it back to your agent.':dest.adapter==='watch'?(s.watching?dest.name+' is watching for feedback.':dest.name+' isn\u2019t watching yet. Submitting saves your notes for when it starts.'):'';}
- function refresh(){return fetch(endpoint('status'),{headers}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(s=>{if(busy)return;if(s.submission)show(s.submission);else idle(s);}).catch(()=>{status.textContent='Could not load delivery status.';}).finally(()=>{if(dest.adapter==='watch'){clearTimeout(poll);poll=setTimeout(refresh,4000);}});}
+ function refresh(){return fetch(endpoint('status'),{headers}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(s=>{if(busy)return;if(s.submission)show(s.submission);else idle(s);}).catch(()=>{status.textContent='Could not load delivery status.';if(current&&current.state==='waiting'){clearTimeout(poll);poll=setTimeout(refresh,3000);}}).finally(()=>{if(dest.adapter==='watch'){clearTimeout(poll);poll=setTimeout(refresh,4000);}});}
  // A tool that hosts the status inline shows it on its own Send button: a spinner while sending, a check
  // once delivered, and a red mark with the reason on hover when it failed. Pressing Send again resends.
  let marked=null;
