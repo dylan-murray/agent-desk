@@ -187,6 +187,11 @@
 .auto-tr.open{background:linear-gradient(90deg,color-mix(in srgb,var(--kc) 12%,transparent),#18181b 55%);box-shadow:inset 2px 0 0 var(--kc);border-bottom-color:transparent}
 .auto-tr:focus-visible{outline:2px solid #4c8cdb;outline-offset:-2px}
 .auto-empty{margin:0;padding:14px 10px;color:var(--ink-muted);font-size:12px}
+.auto-group{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:13px 14px 10px;border-bottom:1px solid #ffffff17;background:#161618;cursor:default}
+#workflows-page .auto-group h2{display:flex;align-items:center;gap:8px;margin:0;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-1)}
+#workflows-page .auto-group[data-kind=workflow] h2{color:#cfc2f2}
+.auto-group-count{padding:1px 7px;border-radius:9px;background:#ffffff12;font-size:10.5px;letter-spacing:0;color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.auto-group-about{margin:0;font-size:12px;color:var(--ink-muted)}
 .auto-tile{display:grid;place-items:center;width:32px;height:32px;border:1px solid #ffffff1f;border-radius:9px;background:#ffffff0d;color:#c3c2b7}
 .auto-tile svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round}
 .auto-tile[data-kind=workflow]{color:#c4b5f0;background:#b7a4e81a;border-color:#b7a4e840}
@@ -231,7 +236,15 @@
 .auto-run svg{width:11px;height:11px;fill:#7fb0ef;stroke:#7fb0ef;stroke-width:1.5;stroke-linejoin:round}
 .auto-run:hover{background:#2b64ad;border-color:#3f8be0;color:#fff}.auto-run:hover svg{fill:#fff;stroke:#fff}
 .auto-run:disabled{opacity:.6}
-.auto-run.auto-live{border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
+/* A running row keeps Run's place: a spinner and a stopwatch, turning to Open on hover or focus. */
+.auto-run.auto-live{width:64px;gap:5px;padding:0 8px;justify-content:center;border-color:#7fc6a855;background:#7fc6a812;color:#bfe5d3;font-variant-numeric:tabular-nums;letter-spacing:-.1px}.auto-run.auto-live:hover{background:#7fc6a81f;color:#bfe5d3}
+.auto-run.auto-live svg{fill:none;stroke-width:2}
+.auto-spinner{flex:none;width:12px!important;height:12px!important;animation:auto-spin 1s linear infinite}
+.auto-spinner circle{stroke-linecap:round}.auto-spinner .track{stroke:#7fc6a833}.auto-spinner .arc{stroke:#9fd8bf;stroke-dasharray:9 40}
+@keyframes auto-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.auto-spinner{animation:none}}
+.auto-live-go{display:none;align-items:center;gap:4px}.auto-run.auto-live:hover .auto-live-time,.auto-run.auto-live:hover .auto-spinner,.auto-run.auto-live:focus-visible .auto-live-time,.auto-run.auto-live:focus-visible .auto-spinner{display:none}.auto-run.auto-live:hover .auto-live-go,.auto-run.auto-live:focus-visible .auto-live-go{display:inline-flex}
+.auto-run.auto-live .auto-live-go svg{width:9px;height:9px;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round}
 .auto-more{position:relative}
 .auto-more-button{display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:7px;background:none;color:#7c7f87}
 .auto-more-button svg{width:14px;height:14px;fill:currentColor}
@@ -241,7 +254,7 @@
 .auto-menu-item{padding:7px 10px;border:0;border-radius:6px;background:none;color:var(--ink-1);font-size:12.5px;text-align:left}
 .auto-menu-item:hover,.auto-menu-item:focus-visible{background:#ffffff10;outline:none}
 .auto-menu-item.auto-danger{color:#e6aaa8}
-.auto-drop{display:grid;grid-template-columns:minmax(0,max-content) minmax(320px,1fr);gap:8px 32px;padding:6px 26px 0 58px;background:#18181b;box-shadow:inset 2px 0 0 var(--kc);border-bottom:1px solid #ffffff17;animation:run-detail-in .16s ease-out}
+.auto-drop{display:grid;grid-template-columns:minmax(0,max-content) minmax(520px,1fr);gap:8px 32px;padding:6px 26px 0 58px;background:#18181b;box-shadow:inset 2px 0 0 var(--kc);border-bottom:1px solid #ffffff17;animation:run-detail-in .16s ease-out}
 .auto-drop .auto-panel-label{margin:10px 0 10px;color:color-mix(in srgb,var(--kc) 70%,#fff)}
 .auto-drop-left,.auto-drop-right{min-width:0}
 .auto-drop-foot{grid-column:1/-1;display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin-top:12px;padding:12px 0 14px;border-top:1px solid #ffffff0f}
