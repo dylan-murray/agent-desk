@@ -105,6 +105,8 @@ jobs:
         working-directory: desktop
         env:
           AGENT_DESK_EVIDENCE_DIR: ${{ runner.temp }}
+      - run: node test/pane-review.cjs
+        working-directory: desktop
       - run: npm run test:paste-drop
         working-directory: desktop
         env:
