@@ -45,12 +45,12 @@
       title = 'Downloading an update…';detail = 'Agent Desk will ask before it restarts.';busy = true;
     } else if (ready) {
       title = `Agent Desk ${status.ready} is ready to install`;
-      detail = 'Running agents stop first and pick up their conversations when it reopens. Otherwise it installs the next time you quit.';
+      detail = 'Restarting stops running agents. Some sessions may need to be restarted manually. If you wait, the update installs when you quit.';
       action = 'Restart to update';
     } else if (status.error) {
       title = "Couldn't check for updates";detail = `${status.error} You have Agent Desk ${status.version}.`;
     } else {
-      title = `Agent Desk ${status.version} is up to date`;
+      title = status.checkedAt ? `Agent Desk ${status.version} is up to date` : `Agent Desk ${status.version} · Not checked yet`;
       detail = status.checkedAt ? `Checked ${clock(status.checkedAt)}. Agent Desk checks every 4 hours.` : 'Agent Desk checks a minute after it opens, then every 4 hours.';
     }
     document.getElementById('settings-update-title').textContent = title;

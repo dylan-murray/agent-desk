@@ -115,6 +115,45 @@ class WorkflowTests(unittest.TestCase):
         self.assertIsNone(agent_stop_reason("You've hit your fast limit · resets in 4m",'claude'))
         self.assertIsNone(agent_stop_reason('Searching listings near the zip code\n> ','claude'))
         self.assertIsNone(agent_stop_reason('Please run /login\n'+'still working\n'*400,'claude'))
+    def test_live_worker_waits_for_report_despite_quiet_login_text(self):
+        import runpy
+        from unittest.mock import Mock
+        agents = SpecialAgents(Path(self.temp.name)/'special-agents.sqlite3')
+        role = agents.save_role(dict(name='Login tests', kind='watcher', scope='Fixture only',
+            instructions='Check fixture', cwd=self.temp.name, choice='claude', command='claude', mode='direct'))
+        config = self.runtime.save_config(dict(name='Automation', kind='automation', role_id=role['id'], timeout=60))
+        run = agents.start_run(role['id'])['id']
+        with self.runtime.db() as db:
+            db.execute('INSERT INTO executions VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                       (run, config['id'], None, None, json.dumps(config), 'starting', None, None, '',
+                        time.time(), None, None, None))
+        client = Mock()
+        client.request.return_value = dict(session=dict(id='fixture'), run_id=run)
+        client.read.return_value = dict(cursor=42, text='Sign in with ChatGPT')
+        elapsed = 0
+        def sleep(seconds):
+            nonlocal elapsed
+            elapsed += seconds
+            if elapsed == 25:
+                agents.report(dict(run_id=run, state='review', detail='Login tests passed'))
+        worker = Path(__file__).resolve().parents[1]/'scripts'/'workflow_worker.py'
+        with patch.dict(sys.modules, agent_control=Mock(DeskClient=Mock(return_value=client))), \
+             patch.object(sys, 'path', sys.path.copy()), patch('signal.signal'), \
+             patch('time.monotonic', side_effect=lambda: elapsed), patch('time.sleep', sleep), \
+             patch.object(sys, 'argv', [str(worker), str(self.runtime.path), run, 'http://127.0.0.1:4322']):
+            runpy.run_path(str(worker))
+        with self.runtime.db() as db:
+            result = db.execute('SELECT state,detail FROM executions WHERE id=?', (run,)).fetchone()
+        self.assertEqual(tuple(result), ('succeeded', 'Login tests passed'))
+        self.assertGreaterEqual(client.read.call_count, 4)
+
+    def test_quiet_work_is_not_a_harness_failure(self):
+        for text in ['Test the "Sign in with ChatGPT" button.\nRunning tests…',
+                     'test_login: expected "Invalid API key"', 'We do not need to sign in again.',
+                     'Please run /login\nCompiling…', 'Usage limit reached\nAll checks passed',
+                     '❯ Sign in with ChatGPT', 'Invalid API key handling tests']:
+            self.assertIsNone(agent_stop_reason(text, 'codex'), text)
+
     def test_last_output_keeps_recent_distinct_lines(self):
         shown=last_output('one\n\n*\n1\nlast two\nlast two\n'+'\n'.join(f'line {n}' for n in range(20))+'\n```')
         self.assertTrue(shown.startswith('\n\nLast terminal output:'));self.assertIn('line 19',shown);self.assertNotIn('line 7\n',shown);self.assertNotIn('\n*\n',shown);self.assertEqual(shown.count('```'),2)

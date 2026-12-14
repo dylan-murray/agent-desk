@@ -26,6 +26,8 @@ function bridge(){
   const gear=page.locator('#open-settings'),action=page.locator('#settings-update-action');
   const gearBox=await gear.boundingBox();
 
+  await set({...base,checkedAt:null});
+  assert.match(await text('#settings-update-title'),/Not checked yet/);
   await set({...base,updated:{from:'0.3.3',at:today.toISOString(),notes:notes('0.4.0')}});
   assert.ok(await page.locator('#settings-updates').isVisible(),'the Mac app shows Updates');
   assert.equal(await text('#settings-update-title'),'Agent Desk 0.4.0 is up to date');

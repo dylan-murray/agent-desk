@@ -37,7 +37,7 @@ async function openTemplateSave(){
   templateState={mode:'save',desk:desk.id,drop:new Set(),prompts:new Map(preview.sessions.filter(s=>s.prompt).map(s=>[s.id,s.prompt])),open:new Set()};
   const dialog=templateDialog('save',desk);
   dialog.querySelector('h2').textContent='Save desk as template';
-  dialog.querySelector('.desk-shutdown-lede').textContent='Keeps the layout and how each terminal starts: its agent or command, folder, arguments and starting prompt. Never a conversation, token or environment value. Nothing stops.';
+  dialog.querySelector('.desk-shutdown-lede').textContent='Keeps the layout and how each terminal starts: its agent or command, folder, arguments and starting prompt. Check for private information before sharing. Nothing stops.';
   setTemplateName(desk.name);
   const sessions=[...plan.stop,...plan.close,...plan.clear];
   const row=agent=>{
@@ -49,7 +49,7 @@ async function openTemplateSave(){
     return `<li data-template-id="${escapeHTML(agent.id)}" class="${dropped?'dropped':'saved'}${showPrompt?' with-prompt':''}">${templateAvatar(entry.harness,agent.id)}<span class="desk-shutdown-name"><strong>${escapeHTML(entry.name)}</strong><small title="${escapeHTML(runs+' · '+entry.folder)}">${escapeHTML(runs)}${entry.readouts?' · readouts':''} · ${escapeHTML(shortPath(entry.folder))}</small></span>`+
       (entry.kind==='agent'&&!dropped&&!showPrompt?`<button type="button" class="text-button desk-template-add-prompt" data-template-add-prompt="${escapeHTML(agent.id)}">Add prompt</button>`:'')+
       `<span class="desk-shutdown-outcome">${dropped?'Left out':'Kept'}</span><button type="button" class="desk-option-action desk-shutdown-drop${dropped?'':' danger'}" data-template-drop="${escapeHTML(agent.id)}" title="${dropped?'Keep it after all':'Leave it out'}" aria-label="${escapeHTML(`${dropped?'Keep':'Leave out'} ${entry.name}`)}">${dropped?deskIcons.restore:deskIcons.close}</button>`+
-      (showPrompt?`<label class="desk-template-prompt"><span>Prompt</span><input data-template-prompt="${escapeHTML(agent.id)}" value="${escapeHTML(prompt)}" maxlength="8000" spellcheck="false" placeholder="Sent to it when it starts" aria-label="Starting prompt for ${escapeHTML(entry.name)}"></label>`:'')+`</li>`;
+      (showPrompt?`<label class="desk-template-prompt"><span>Prompt</span><textarea rows="2" data-template-prompt="${escapeHTML(agent.id)}" maxlength="8000" spellcheck="false" placeholder="Sent to it when it starts" aria-label="Starting prompt for ${escapeHTML(entry.name)}">${escapeHTML(prompt)}</textarea></label>`:'')+`</li>`;
   };
   const pageRow=page=>{const dropped=templateState.drop.has(page.id),reason=left.get(page.id);
     return `<li data-template-id="${escapeHTML(page.id)}" class="${reason?'kept':dropped?'dropped':'saved'}">${templateAvatar('page',page.id)}<span class="desk-shutdown-name"><strong>${escapeHTML(page.name||page.url)}</strong><small>${escapeHTML(page.url)}</small></span><span class="desk-shutdown-outcome"${reason?` title="${escapeHTML(reason)}"`:''}>${reason?'Not kept':dropped?'Left out':'Kept'}</span>`+
@@ -141,14 +141,32 @@ async function startTemplate(){
   catch(error){dialog.querySelector('[role=alert]').textContent=error.message;renderTemplateStart();return;}
   dialog.close();await reopened(result.desk,result,'started');
 }
-async function exportTemplate(id){
-  try{
-    const {file}=await terminalRequest('/api/desks/template-export',{id});
-    const link=document.createElement('a'),slug=file.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'desk';
-    link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)+'\n'],{type:'application/json'}));link.download=`${slug}.agent-desk-template.json`;
-    document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
-    toast(`Exported “${file.name}” · it holds commands and folders, but no conversations or tokens`);
-  }catch(error){$('#desk-template-dialog [role=alert]').textContent='Could not export it: '+error.message;}
+function exportTemplate(id){
+  const dialog=$('#template-export-dialog'),form=dialog.querySelector('form'),alert=dialog.querySelector('[role=alert]');
+  const template=templateList.find(item=>item.id===id);
+  form.reset();alert.textContent='';
+  form.elements.pages.closest('label').hidden=!template.pages;
+  form.elements.prompts.closest('label').hidden=!template.terminals;
+  form.elements.pages.checked=!template.terminals;
+  const submit=async event=>{
+    if(event.submitter?.value!=='export')return;
+    event.preventDefault();
+    const button=event.submitter;
+    button.disabled=true;
+    try{
+      const {file}=await terminalRequest('/api/desks/template-export',{id,prompts:form.elements.prompts.checked,pages:form.elements.pages.checked});
+      if(!dialog.open||form.onsubmit!==submit)return;
+      const link=document.createElement('a'),slug=file.name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'desk';
+      link.href=URL.createObjectURL(new Blob([JSON.stringify(file,null,2)+'\n'],{type:'application/json'}));link.download=`${slug}.agent-desk-template.json`;
+      document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+      dialog.close();
+      toast(`Exported “${file.name}”`);
+    }catch(error){if(form.onsubmit===submit)alert.textContent='Could not export it: '+error.message;}
+    finally{if(form.onsubmit===submit)button.disabled=false;}
+  };
+  form.onsubmit=submit;
+  form.querySelector('[value=export]').disabled=false;
+  dialog.showModal();
 }
 async function importTemplate(file){
   const alert=$('#desk-template-dialog [role=alert]');alert.textContent='';

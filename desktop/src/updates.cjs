@@ -21,6 +21,12 @@ function nextVersionHistory(previous, version, now) {
   return {version, updatedFrom: previous && typeof previous.version === 'string' ? previous.version : null, updatedAt: previous ? now : null};
 }
 
+function updateConfirmation(detail) {
+  return {type: 'question', message: 'Stop running work to update?',
+    detail: detail + ' Supported conversations resume when possible. Some sessions may need to be restarted manually.',
+    buttons: ['Stop Work and Update', 'Cancel'], defaultId: 1, cancelId: 1};
+}
+
 // Checks come from the timer ('auto'), the app menu ('menu', answered in dialogs) or Settings ('settings', answered on the page).
 function createUpdater({autoUpdater, dialog, info, window, install, history = null, onChange = () => {}, log = () => {}, env = process.env, now = () => Date.now(), timers = {setTimeout, setInterval}}) {
   let service = updateSource(info, env), off = null;
@@ -44,7 +50,7 @@ function createUpdater({autoUpdater, dialog, info, window, install, history = nu
     if (!ready) return;
     prompted = ready.name;
     const answer = await ask({type: 'info', message: `Agent Desk ${ready.name} is ready to install`,
-      detail: 'Restart Agent Desk to finish updating. Running agents stop first and pick up their conversations when it reopens. If you choose Later, the update installs the next time you quit.',
+      detail: 'Restart Agent Desk to finish updating. Running agents stop. Supported conversations resume when possible. Some sessions may need to be restarted manually. If you choose Later, the update installs the next time you quit.',
       buttons: ['Restart Now', 'Later'], defaultId: 0, cancelId: 1});
     if (answer.response === 0) await install();
   }
@@ -95,4 +101,4 @@ function createUpdater({autoUpdater, dialog, info, window, install, history = nu
     quitAndInstall: () => autoUpdater.quitAndInstall()};
 }
 
-module.exports = {createUpdater, feedURL, releaseURL, updateSource, nextVersionHistory, SERVICE, REPOSITORY};
+module.exports = {createUpdater, updateConfirmation, feedURL, releaseURL, updateSource, nextVersionHistory, SERVICE, REPOSITORY};

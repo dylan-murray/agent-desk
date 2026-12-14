@@ -19,9 +19,9 @@ from agent_desk.managed_processes import OwnedProcesses
 
 ROOT = Path(__file__).resolve().parents[1]
 # Wording taken from the Claude Code and Codex binaries; Codex writes a curly apostrophe.
-AGENT_STOPS = [(re.compile(r"\brun /login\b|Invalid API key|Login reached its time limit|Select login method|Sign in with ChatGPT|Not signed in\b|run [`']?codex login|\b(?:sign|log) in again\b", re.I),
+AGENT_STOPS = [(re.compile(r"(?:Not logged in · |Please )?run /login\b|(?:API Error: 401 )?Invalid API key(?:$| ·)|Login reached its time limit|Select login method:?$|Sign in with ChatGPT(?:$| to use Codex\b)|Not signed in(?:$|\. Please run)|(?:Please )?run [`']?codex login\b|Your access token could not be refreshed\b", re.I),
                 '{command} is signed out. Sign in to {command}, then run this automation again.'),
-               (re.compile(r"credit balance (?:is )?too low|out of (?:usage )?credits|out of usage\b|spend limit reached|hit your (?:\w+ )?spend (?:limit|cap)", re.I),
+               (re.compile(r"credit balance (?:is )?too low|(?:Your workspace is )?out of (?:usage )?credits|out of usage\b|spend limit reached|(?:You[’']ve )?hit your (?:\w+ )?spend (?:limit|cap)", re.I),
                 '{command} is out of credits or hit its spend limit. Add credits or raise the limit, then run this automation again.'),
                (re.compile(r"usage limit reached|You[’']ve (?:hit|reached) your (?!fast\b)(?:\w+ )?limit|you have reached your \w+ usage limit", re.I),
                 '{command} hit its usage limit. Run this automation again after the limit resets.')]
@@ -29,8 +29,16 @@ AGENT_STOPS = [(re.compile(r"\brun /login\b|Invalid API key|Login reached its ti
 
 def agent_stop_reason(text, command):
     """Why an idle automation agent cannot finish, from an error its harness printed last."""
-    tail = text[-3000:]
-    return next((message.format(command=command) for pattern, message in AGENT_STOPS if pattern.search(tail)), None)
+    # A quiet terminal may still be running tests. Never scan earlier output
+    # (including echoed prompts) for phrases that happen to describe an error.
+    for line in reversed(text.splitlines()):
+        status = line.strip()
+        if not status or status in ('>', '❯', '›'):
+            continue
+        status = re.sub(r'^(?:[✖×⎿■⚠]\s*|Error:\s*)+', '', status)
+        return next((message.format(command=command) for pattern, message in AGENT_STOPS
+                     if pattern.match(status)), None)
+    return None
 
 
 def last_output(text, lines=12):
