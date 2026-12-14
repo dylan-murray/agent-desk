@@ -4,7 +4,7 @@
     <img src="docs/images/wordmark-light.svg" alt="Agent Desk" width="280">
   </picture>
   <br>
-  <strong>Real terminals for coding agents, with code review built in.</strong>
+  <strong>The developer’s workspace for AI coding agents.</strong>
 </p>
 
 <p align="center">
