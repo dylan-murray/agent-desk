@@ -16,7 +16,7 @@
 
 ![Agent Desk shows three live terminals side by side, then Codex reviews Claude’s changes inline.](docs/images/agent-desk-demo.webp)
 
-See which agent needs you without cycling through tabs. Agent Desk puts real terminals side by side, with each branch, pull request, and CI check in view. When Claude finishes a feature, open the diff right beside its terminal, ask Codex for a second opinion, and leave inline feedback while the rest of your work keeps moving.
+Agent Desk brings your coding agents, terminals, pull requests, and code reviews into one workspace. Work across multiple repositories, follow agents in parallel, and review changes as they happen. Built for developers who live in the terminal.
 
 ## Get started on macOS
 
