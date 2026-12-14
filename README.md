@@ -1,54 +1,71 @@
-<h4 align="center">
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg">
     <img src="docs/images/wordmark-light.svg" alt="Agent Desk" width="260">
   </picture>
-  <br>
-  Run, coordinate, and review coding agents in your browser or on macOS
-</h4>
-
-<p align="center">
-  <a href="https://github.com/dylan-murray/agent-desk/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/dylan-murray/agent-desk/checks.yml?branch=main&label=checks&logo=githubactions&logoColor=white&style=flat-square&labelColor=24292f" alt="Checks"></a>
-  <a href="pyproject.toml"><img src="https://img.shields.io/badge/python-3.11%2B-3776ab?logo=python&logoColor=white&style=flat-square&labelColor=24292f" alt="Python 3.11+"></a>
-  <a href="package.json"><img src="https://img.shields.io/badge/node.js-18%2B-5fa04e?logo=nodedotjs&logoColor=white&style=flat-square&labelColor=24292f" alt="Node.js 18+"></a>
-  <img src="https://img.shields.io/badge/macOS%20%7C%20Linux-555?logo=apple&logoColor=white&style=flat-square&labelColor=24292f" alt="macOS or Linux">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-d22128?style=flat-square&labelColor=24292f" alt="License: Apache 2.0"></a>
 </p>
 
-<h2></h2>
+<h3 align="center">Multiple coding agents. One desk.</h3>
 
-Agent Desk is a local workspace for coding agents. Run any coding agent side by
-side in real terminals, with built-in support for Claude Code, Codex, Grok,
-OpenCode, Pi, Cortex Code, and Cursor, and a custom command option for any other agent CLI.
-Hand work to a coordinator that splits it across agents, and review what comes
-back in one inbox.
+<p align="center">
+  Follow agents side by side in real terminals. Review a diff beside the agent that wrote it<br>
+  and keep an eye on the tests running in the next pane.
+</p>
 
-<img src="docs/images/agent-desk-demo.webp" alt="Agent Desk demo: three Claude Code and Codex sessions are open side by side. One opens its side panel, glances at the Files tab, then opens a code review of its change that already shows a GitHub comment on the pull request. A second opinion from Codex adds two more notes, the notes are sent to the agent, and it fixes the code and commits while its pull request status in the pane header goes to passing and approved. Another pane's pull request has a failing check; its failure log is sent to that agent, which fixes it. Then on a new desk a coordinator is asked to add a password rule, launches three Claude Code and Codex workers whose terminals open beside it, and reports back when they finish. Last, the Automations page shows a scheduled workflow and its recent runs.">
+<p align="center">
+  <strong><a href="https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg">Download for macOS</a></strong>
+  &nbsp; · &nbsp; <a href="#browser">Browser setup</a>
+  &nbsp; · &nbsp; <a href="docs/guide.md">Guide</a><br>
+  <sub>Apple Silicon · macOS 14+ &nbsp; | &nbsp; Browser · macOS and Linux</sub>
+</p>
 
-## ✨ What you get
+<p align="center">
+  <a href="https://github.com/dylan-murray/agent-desk/releases/latest"><img src="https://img.shields.io/github/v/release/dylan-murray/agent-desk?style=flat-square" alt="Latest release"></a>
+  <a href="https://github.com/dylan-murray/agent-desk/releases"><img src="https://img.shields.io/github/downloads/dylan-murray/agent-desk/total?style=flat-square" alt="Release asset downloads"></a>
+  <a href="https://github.com/dylan-murray/agent-desk/actions/workflows/checks.yml"><img src="https://img.shields.io/github/actions/workflow/status/dylan-murray/agent-desk/checks.yml?branch=main&label=checks&style=flat-square" alt="CI checks"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-d22128?style=flat-square" alt="Apache 2.0 license"></a>
+</p>
 
-- 🖥️ **Terminals** for Claude Code, Codex, Grok, OpenCode, Pi, Cortex Code, Cursor, and more, 32 per desk by default, configurable up to 64 in resizable layouts
-- 🗂️ **Desks** that keep separate projects' agents apart, each with its own panes
-- 🧭 **Coordinators** that hand work to agents and track what comes back
-- 🔀 **Model router** support, so coordinators pick each worker's model and harness per task
-- 🗺️ **Agent map** showing which agent launched which
-- 📥 **Inbox** for questions, finished work, and scheduled runs
-- 📌 **Annotations** you click onto the UI and send to an agent
-- 🧩 **Skills** shared across every agent you use
+![Three live terminals on one desk. The Files panel opens beside the signup form agent while the API and cart sessions stay visible.](docs/images/terminals.webp)
 
-## 🚀 Quick start
+I love building tools for other engineers. I built Agent Desk for the way I like to work. I want to watch the code take shape, step in when an agent goes off track, and decide for myself what ships. If you like to keep a few terminals open at once, I think you’ll feel at home here.
 
-The quickest way in is to let your coding agent set it up. Clone the repo, open
-it in Claude Code, Codex, or Grok, and say:
+Agent Desk runs locally with the coding agents you already use. Bring Claude Code, Codex, Grok, OpenCode, Pi, Cortex Code, Cursor, or a custom CLI.
 
-> Set up Agent Desk with the skill in `skills/agent-desk-setup`.
+## Review code beside the terminal
 
-The [agent-desk-setup](skills/agent-desk-setup/SKILL.md) skill checks the
-prerequisites, starts Agent Desk, and adds your Claude and Codex accounts.
+Open **Review** on a pane to see its changes. Leave a comment on a line or range, suggest an edit, or ask another agent for a **Second opinion**. Its findings appear alongside your notes and GitHub comments.
 
-To do it by hand:
+![Codex reviews Claude’s signup form changes. Two new notes appear on the diff and the feedback goes back to Claude.](docs/images/review.webp)
+
+- **Send feedback.** Send the notes back to the Claude Code or Codex terminal that owns the change. If the agent is busy, the notes wait until its prompt is ready.
+- **Pick up where you left off.** Mark files as viewed. If the agent edits one again, it returns to your review queue.
+- **Follow the PR.** Each pane shows its pull request and check status. When a check fails, paste the failure into the agent’s prompt and read it before pressing Enter.
+
+The [0.4.0 Mac download](https://github.com/dylan-murray/agent-desk/releases/tag/0.4.0) uses **Save feedback**. Copy the saved prompt into the terminal. Direct sending is available in the current source checkout.
+
+[Explore code review](docs/guide.md#editor-and-review) · [Pull requests and checks](docs/guide.md#pull-requests-and-checks) · [Watch the full desk tour](docs/images/agent-desk-demo.webp)
+
+## Set up a desk for each project
+
+- **Keep your layout.** Resize panes, dock the editor beside or below a terminal, and save the setup as a [desk template](docs/guide.md#desk-templates). Each desk allows 32 panes by default, configurable up to 64.
+- **Switch agents mid-task.** [Continue a conversation](docs/guide.md#continue-with-a-different-harness) across Claude Code, Codex, and Grok. The new session gets the previous conversation as context.
+- **Delegate work.** A [coordinator](docs/guide.md#agent-map-and-workflows) can split a task across workers. Follow them on the agent map and review results in your [inbox](docs/guide.md#special-agents-and-review-inbox).
+- **Automate recurring jobs.** Run a workflow on a schedule or [trigger it from an event](docs/guide.md#event-driven-workflows).
+
+[Remote SSH](docs/guide.md#remote-ssh-connections) · [Multiple accounts](docs/guide.md#accounts) · [Skills and annotations](docs/guide.md#development-tools-and-skills)
+
+## Get started
+
+### macOS desktop
+
+[Download Agent Desk for Apple Silicon](https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg), open the DMG and drag Agent Desk into Applications. The signed and notarized app includes Python, Node.js and automatic updates.
+
+Install and sign in to your preferred agent CLIs. In Agent Desk, choose **New → Terminal**, pick an agent and select a project folder.
 
 ### Browser
+
+On macOS (Intel or Apple Silicon) or Linux, install Python 3.11+, Node.js 18+ and your preferred agent CLIs.
 
 ```sh
 git clone https://github.com/dylan-murray/agent-desk.git
@@ -56,22 +73,12 @@ cd agent-desk
 python3 -m agent_desk
 ```
 
-Then open [localhost:4310](http://127.0.0.1:4310). Pass `--port` to use another port.
+Open [localhost:4310](http://127.0.0.1:4310). The server listens only on `127.0.0.1`. Use `--port` to change the port or `AGENT_DESK_DATA_DIR` to store local state outside `data/`.
 
-Requires macOS or Linux, Python 3.11+, Node.js 18+ (22+ to run the test suite), and the agent CLIs you want to use. To install the `agent-desk` command instead, run `pip install .` from the checkout.
+For guided setup, open the cloned repo in Claude Code, Codex, or Grok and ask it to use the [Agent Desk setup skill](skills/agent-desk-setup/SKILL.md).
 
-Using more than one Claude, Codex, Grok, OpenCode or Pi login, or more than one Snowflake connection for Cortex Code? Add each under **New → Terminal → Accounts**.
+## Project
 
-The browser server only listens on 127.0.0.1. It saves its state in `data/`, or wherever `AGENT_DESK_DATA_DIR` points.
+[Guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [All docs](INDEX.md) · [Apache 2.0 license](LICENSE)
 
-### macOS desktop
-
-Download the macOS desktop app from [Releases](https://github.com/dylan-murray/agent-desk/releases).
-
-## 📚 Docs
-
-[Guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [All docs](INDEX.md)
-
-## 📄 License
-
-[Apache-2.0](LICENSE). Bundled xterm.js and highlight.js keep their own licenses in `agent_desk/static/vendor/`.
+Bundled xterm.js and highlight.js keep their own licenses in `agent_desk/static/vendor/`.
