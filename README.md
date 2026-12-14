@@ -1,43 +1,61 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/wordmark-dark.svg">
-    <img src="docs/images/wordmark-light.svg" alt="Agent Desk" width="260">
+    <img src="docs/images/wordmark-light.svg" alt="Agent Desk" width="280">
   </picture>
-  <br>
-  <strong>Multiple coding agents. One desk.</strong>
 </p>
 
 <p align="center">
-  <a href="https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg"><strong>Download for macOS</strong></a>
-  &nbsp;·&nbsp; <a href="#browser">Run in a browser</a>
-  &nbsp;·&nbsp; <a href="docs/guide.md">Guide</a>
+  <strong>Run coding agents side by side in real terminals.</strong><br>
+  Review Claude’s diff, get a second opinion from Codex, and see when another PR needs you.
 </p>
 
-Agent Desk is a local terminal workspace for coding agents. Run Claude Code, Codex, and other CLIs side by side. Each pane has its own files, editor, code review, and GitHub PR status.
+<p align="center">
+  <a href="https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg"><img src="docs/images/download-macos.svg" width="256" height="52" alt="Download Agent Desk for macOS"></a><br>
+  <sub>Apple Silicon · macOS 14 or later · <a href="https://github.com/dylan-murray/agent-desk/releases/latest">Release notes</a></sub>
+</p>
 
-![Three agents working on a signup form, its tests, and a shopping cart.](docs/images/terminals.webp)
+![Three terminals on one desk. Opening Files beside the signup form keeps the tests and shopping cart sessions in view.](docs/images/terminals.webp)
 
-## Review one change while the others run
+## Keep every branch in sight
 
-Claude is working on a signup form. Codex is writing tests in the pane beside it. A third agent has a failing check on an unrelated PR.
+Give the feature you’re building a wide terminal on the left. Stack a test run and a bug fix on the right. Each pane shows its branch, how long the agent has been working, and the status of its GitHub pull request. You can spot a failing check or a request for changes without cycling through tabs.
 
-Open **Review** next to Claude’s terminal. You can see the diff and the comments already on GitHub. Click **Second opinion** to have Codex review the same changes. Its notes appear on the lines they refer to.
+- **Stay in the terminal.** Open files, edit code, or inspect a diff beside the agent. Drag the panel below the terminal or expand it to fill the pane.
+- **Get straight to a failure.** Click a failed check to put the relevant log in the right agent’s prompt. Read it, add instructions, and press Enter when you’re ready.
+- **Reuse your setup.** Save the layout, folders, commands, and starting prompts as a [desk template](docs/guide.md#desk-templates). Start fresh sessions in that arrangement the next time you work on the project.
 
-![Codex adds two comments to Claude’s diff and the engineer sends the notes back to Claude.](docs/images/review.webp)
+## Get a second opinion before you merge
 
-Send the notes back to Claude. While it works, click the failed check in the third pane to paste the log into that agent’s prompt. You can edit it before pressing Enter.
+Open **Review** on Claude’s pane and ask Codex for a **Second opinion**. Codex reads the changes and leaves comments on the diff. You can read them alongside your own notes and existing GitHub feedback.
 
-<sub>In the 0.4.0 Mac app, use Save feedback and copy the prompt into the terminal. The source version sends notes directly.</sub>
+![Codex adds two inline notes to a signup form diff beside Claude’s terminal.](docs/images/review.webp)
 
-## Get started
+Select a line or range, suggest an exact edit, and send the notes back to the agent. Mark reviewed files as viewed. If the agent changes one again, it shows up as unread.
 
-### macOS
+In the **0.4.0 Mac app**, choose **Save feedback** and copy the prompt into the terminal. The latest source sends notes directly to Claude Code or Codex and queues them while the agent is busy.
 
-[Download the app](https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg) for Apple Silicon on macOS 14 or later. Drag Agent Desk into Applications. Python and Node.js are included. Install and sign in to the coding agents you want to use.
+[Code review guide](docs/guide.md#editor-and-review) · [GitHub checks](docs/guide.md#pull-requests-and-checks) · [Watch the full demo](docs/images/agent-desk-demo.webp)
 
-### Browser
+## Work with the agents you already use
 
-On macOS (including Intel) or Linux, install Python 3.11+, Node.js 18+, and your agent CLIs.
+Agent Desk runs locally with Claude Code, Codex, Grok, OpenCode, Pi, Cortex Code, Cursor, and custom CLI commands. Use your own accounts and keep [work and personal logins](docs/guide.md#accounts) separate.
+
+- **Switch agents mid-task.** [Continue a conversation](docs/guide.md#continue-with-a-different-harness) across Claude Code, Codex, and Grok without writing a new briefing.
+- **Work across machines.** Put [remote SSH sessions](docs/guide.md#remote-ssh-connections) beside local terminals on the same desk.
+- **Delegate a larger task.** Have a [coordinator](docs/guide.md#agent-map-and-workflows) split the work, watch the agents in their own panes, and review their results in one [inbox](docs/guide.md#special-agents-and-review-inbox).
+- **Run recurring jobs.** Schedule a workflow or [start it from an event](docs/guide.md#event-driven-workflows).
+
+## Get started on macOS
+
+1. [Download Agent Desk](https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg), open the DMG, and drag Agent Desk into Applications.
+2. Install and sign in to the agent CLIs you want to use. The signed and notarized app includes Python, Node.js, and automatic updates.
+3. Choose **New → Terminal**, pick a project folder, and start an agent. Open a second terminal in another Git worktree to work on two branches at once.
+
+<details>
+<summary><strong>Run in a browser on macOS or Linux</strong></summary>
+
+This option also works on Intel Macs. Install Python 3.11+, Node.js 18+, and your agent CLIs.
 
 ```sh
 git clone https://github.com/dylan-murray/agent-desk.git
@@ -45,21 +63,14 @@ cd agent-desk
 python3 -m agent_desk
 ```
 
-Open [localhost:4310](http://127.0.0.1:4310). You can also ask your agent to use the [setup skill](skills/agent-desk-setup/SKILL.md).
+Open [localhost:4310](http://127.0.0.1:4310). The server listens only on `127.0.0.1`. Use `--port` to change the port or `AGENT_DESK_DATA_DIR` to store state outside `data/`.
 
-### Your first desk
+For guided setup, ask your agent to use the [setup skill](skills/agent-desk-setup/SKILL.md) in the cloned repository.
 
-Choose **New → Terminal**, pick a project folder, and start an agent. Add a second pane in another folder or worktree. Drag the divider to give one more room. Save the layout as a [template](docs/guide.md#desk-templates) to start fresh sessions in those same folders tomorrow.
+</details>
 
-Agent Desk supports Claude Code, Codex, Grok, OpenCode, Pi, Cortex Code, Cursor, and custom commands.
+## Project
 
-## More ways to work
-
-- [Continue a conversation](docs/guide.md#continue-with-a-different-harness) in another agent, including Claude Code, Codex, and Grok.
-- [Connect over SSH](docs/guide.md#remote-ssh-connections) to keep remote terminals alongside local ones.
-- [Delegate a task](docs/guide.md#agent-map-and-workflows) to a coordinator and follow its workers on the agent map.
-- [Schedule jobs](docs/guide.md#event-driven-workflows) and review results in the [inbox](docs/guide.md#special-agents-and-review-inbox).
-
-[Full demo](docs/images/agent-desk-demo.webp) · [Guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [All docs](INDEX.md) · [Apache 2.0](LICENSE)
+[Guide](docs/guide.md) · [Contributing](CONTRIBUTING.md) · [All docs](INDEX.md) · [Apache 2.0](LICENSE)
 
 Bundled xterm.js and highlight.js keep their own licenses in `agent_desk/static/vendor/`.
