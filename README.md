@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Run coding agents side by side in real terminals.</strong><br>
+  <strong>Multiple coding agents. One desk.</strong><br>
   Review Claude’s diff, get a second opinion from Codex, and see when another PR needs you.
 </p>
 
