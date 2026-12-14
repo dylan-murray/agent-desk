@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {EventEmitter} = require('node:events');
-const {createUpdater, feedURL, updateSource, nextVersionHistory, SERVICE} = require('../src/updates.cjs');
+const {createUpdater, updateConfirmation, feedURL, updateSource, nextVersionHistory, SERVICE} = require('../src/updates.cjs');
 
 const release = {version: '0.4.0', releaseTag: '0.4.0', dirty: false, commit: 'abcdef1'};
 const NOW = Date.parse('2026-12-03T12:00:00Z');
@@ -30,6 +30,26 @@ test('release builds read update.electronjs.org for this repository, platform an
   assert.equal(updater.feed, `https://update.electronjs.org/dylan-murray/agent-desk/${process.platform}-${process.arch}/0.4.0`);
   assert.deepEqual(timers.map(([kind, ms]) => [kind, ms]), [['once', 60000], ['every', 14400000]]);
   timers[0][2]();assert.equal(updater.checks, 1);
+});
+
+test('Enter and Escape both preserve running work at the update confirmation', () => {
+  const prompt = updateConfirmation('2 local terminals.');
+  assert.equal(prompt.buttons[prompt.defaultId], 'Cancel');
+  assert.equal(prompt.buttons[prompt.cancelId], 'Cancel');
+  assert.match(prompt.detail, /2 local terminals.*restarted manually/);
+});
+
+test('a failed download leaves the app usable and allows a fresh check', async () => {
+  const {updater, controller, installs} = fixture();
+  controller.check();
+  updater.emit('update-available');
+  updater.emit('error', Error('download interrupted'));
+  await controller.installReady();
+  assert.equal(installs.length, 0);
+  assert.equal(controller.status().state, 'idle');
+  controller.check('settings');
+  assert.equal(updater.checks, 2);
+  assert.equal(controller.status().error, null);
 });
 
 test('a downloaded update asks first, and Restart Now goes through the quit flow', async () => {

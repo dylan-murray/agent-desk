@@ -15,7 +15,7 @@ const {createProfile, browserWorkspacePort, workspaceChoice, saveWorkspaceChoice
 const {configureAbout} = require('./about.cjs');
 const {reconnect, retryable} = require('./reconnect.cjs');
 const {registerImageIPC} = require('./pasted-images.cjs');
-const {createUpdater, nextVersionHistory} = require('./updates.cjs');
+const {createUpdater, nextVersionHistory, updateConfirmation} = require('./updates.cjs');
 protocol.registerSchemesAsPrivileged([
   {scheme: 'agent-desk', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}},
   {scheme: 'agent-tool', privileges: {standard: true, secure: true, supportFetchAPI: true, corsEnabled: true}},
@@ -376,7 +376,7 @@ async function requestQuit({update = false} = {}) {
       const activity = status.coordinators;
       const detail = `${status.sessions.length} local terminals, ${status.tools.length} tools, ${status.executions.length} jobs, ${status.schedules} enabled schedules. ${activity.planning} coordinators planning, ${activity.queued_turns} queued coordinator turns, ${activity.queued_deliveries} queued deliveries, ${activity.monitors} active PR monitors. Remote work and unrelated processes will remain running.`;
       const answer = update
-        ? await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Stop running work to update?', detail: detail + ' Agents pick up their conversations when Agent Desk reopens.', buttons: ['Stop Work and Update', 'Cancel'], defaultId: 0, cancelId: 1})
+        ? await dialog.showMessageBox(mainWindow, updateConfirmation(detail))
         : await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Work is still running', detail, buttons: ['Keep Running', 'Stop Work and Quit', 'Cancel'], defaultId: 0, cancelId: 2});
       if (!update && answer.response === 0) {mainWindow.hide();return;}
       if (answer.response !== (update ? 0 : 1)) return;

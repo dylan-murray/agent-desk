@@ -7,7 +7,7 @@ const {createHash} = require('node:crypto');
 const {publishRelease} = require('../scripts/publish-release.cjs');
 const {releaseRepository} = require('./fixtures/release.cjs');
 
-function fixture(t, repository = 'fixture/agent-desk') {
+function fixture(t, repository = 'fixture/agent-desk', tag = '0.2.0') {
   const {directory, root, push, git} = releaseRepository(t);
   const image = path.join(directory, 'Agent-Desk-arm64.dmg'), zip = path.join(directory, 'Agent-Desk-darwin-arm64.zip');
   const checksum = `${image}.sha256`, zipChecksum = `${zip}.sha256`;
@@ -15,7 +15,6 @@ function fixture(t, repository = 'fixture/agent-desk') {
     fs.writeFileSync(file, bytes);
     fs.writeFileSync(`${file}.sha256`, `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(file)}\n`);
   }
-  const tag = '0.2.0';
   const env = {...push(tag),
     GITHUB_REPOSITORY: repository, GH_REPO: repository, GH_TOKEN: 'fixture-token'};
   const state = {release: null, reference: null, assets: {}, calls: [], fail: null};
@@ -75,6 +74,13 @@ function fixture(t, repository = 'fixture/agent-desk') {
   }
   return {directory, root, env, gh, state, image, checksum, zip, zipChecksum, tag, git, push};
 }
+
+test('0.4.0 release notes explain the one-time manual upgrade', t => {
+  const f = fixture(t, undefined, '0.4.0');
+  publishRelease(f);
+  const create = f.state.calls.find(args => args[1] === 'create');
+  assert.match(create[create.indexOf('--notes') + 1], /0\.3\.0 or earlier.*install the DMG manually/);
+});
 
 test('creates a version tag on the tested commit, generates draft release notes, uploads and publishes', t => {
   for (const repository of ['upstream/agent-desk', 'fork/renamed-repository']) {

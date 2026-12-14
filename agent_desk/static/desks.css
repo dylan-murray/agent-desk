@@ -101,10 +101,10 @@
 .desk-template-add-prompt:hover{color:#cfe0f7}
 .desk-template-more[hidden]{display:none}
 .desk-template-command{flex:0 0 calc(100% - 36px);min-width:0;max-height:168px;margin:0 0 3px 36px;padding:7px 9px;overflow:auto;border:1px solid #ffffff14;border-radius:7px;background:#101012;color:#dce0ea;font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;scrollbar-width:thin}
-.desk-template-prompt{display:flex;align-items:center;gap:8px;flex:0 0 calc(100% - 36px);min-width:0;height:30px;margin:0 0 3px 36px;padding:0 4px 0 9px;border:1px solid #ffffff14;border-radius:7px;background:#101012}
+.desk-template-prompt{display:flex;align-items:center;gap:8px;flex:0 0 calc(100% - 36px);min-width:0;min-height:48px;margin:0 0 3px 36px;padding:0 4px 0 9px;border:1px solid #ffffff14;border-radius:7px;background:#101012}
 .desk-template-prompt:focus-within{border-color:var(--field-focus);box-shadow:var(--field-ring)}
 .desk-template-prompt span{flex-shrink:0;color:var(--ink-muted);font-size:10.5px}
-.desk-template-prompt input{flex:1;min-width:0;height:28px;padding:0;border:0;background:none;box-shadow:none!important;color:#dce0ea;font:12px -apple-system,BlinkMacSystemFont,sans-serif;outline:none}
+.desk-template-prompt textarea{flex:1;min-width:0;min-height:42px;resize:vertical;padding:5px 0;border:0;background:none;box-shadow:none!important;color:#dce0ea;font:12px -apple-system,BlinkMacSystemFont,sans-serif;outline:none}
 
 /* Sessions on other desks that need you: the same amber as a folder's alert, with a count. */
 .desk-elsewhere{display:flex;align-items:center;gap:3px;flex-shrink:0;height:20px;padding:0 6px 0 4px;border:1px solid #f0b84f85;border-radius:6px;background:#f0b84f2e;color:#ffc964;font-size:10px;font-variant-numeric:tabular-nums;animation:session-needs-you 1.9s ease-in-out infinite}
@@ -181,3 +181,8 @@
   .desk-name{font-size:12px}
   body.skills-open .desk-switcher,body.tools-open .desk-switcher{display:none}
 }
+
+#template-export-dialog{max-width:min(420px,calc(100vw - 32px))}
+#template-export-dialog label:not([hidden]){display:flex;align-items:center;gap:8px;margin:12px 0;font-size:13px}
+#template-export-dialog input{width:auto;margin:0}
+#template-export-dialog .error-banner:empty{display:none}

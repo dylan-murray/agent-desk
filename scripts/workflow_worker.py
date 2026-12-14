@@ -60,7 +60,7 @@ try:
         store=SpecialAgents(runtime.path.parent/'special-agents.sqlite3')
         try:command=Path(store.role(config['role_id'])['command'].split()[0]).name
         except (ValueError,IndexError):command='The agent'
-        text='';cursor=None;quiet=checked=time.monotonic()
+        text='';checked=time.monotonic()
         def fail(reason):
             # A saved result.md is worth more than the failure, so recover it first, as an ended terminal would.
             with store.db() as db:db.execute("UPDATE runs SET state='interrupted' WHERE id=? AND state IN ('launching','running')",(agent_run,))
@@ -74,7 +74,7 @@ try:
                 state='succeeded' if r['state']=='review' else 'blocked' if r['state']=='blocked' else 'failed'
                 detail=r['detail']
                 if r['state']=='interrupted' and last_output(text):
-                    detail+=last_output(text)
+                    detail=(agent_stop_reason(text,command) or detail)+last_output(text)
                     with store.db() as db:db.execute("UPDATE runs SET detail=? WHERE id=? AND state='interrupted'",(detail,agent_run))
                 runtime.update(identity,state=state,detail=detail,finished=time.time());log.write(detail.encode());break
             now=time.monotonic()
@@ -82,11 +82,7 @@ try:
                 checked=now
                 try:output=client.read(terminal_id,6000,check=False)
                 except Exception:output=None
-                if output:
-                    if output['cursor']!=cursor:cursor,quiet,text=output['cursor'],now,output['text']
-                    # A harness that printed a sign-in or limit error and then went quiet will never report.
-                    reason=now-quiet>=15 and agent_stop_reason(text,command)
-                    if reason:fail(reason);continue
+                if output:text=output['text']
             # Let the server reconcile exited managed terminals. An unavailable server is retried without launching again.
             try:client.request('/api/special-agents')
             except Exception:client.token=None
@@ -94,6 +90,10 @@ try:
         else:
             if cancelled:raise RuntimeError('Cancelled')
             limit=config['timeout'];reason=f'No report after {limit/60:g} minutes, so Agent Desk stopped the agent.' if limit>=120 else f'No report after {limit} seconds, so Agent Desk stopped the agent.'
+            # Transcript text can explain a timeout, but must never stop a live agent early.
+            try:text=client.read(terminal_id,6000,check=False)['text']
+            except Exception:pass
+            reason=agent_stop_reason(text,command) or reason
             fail(reason);raise RuntimeError(reason+last_output(text))
         # The server archives and closes successful automation terminals after
         # acknowledging their final report, including manual and scheduled runs.

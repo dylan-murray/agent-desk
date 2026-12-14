@@ -79,6 +79,10 @@ const dialogFits=page=>page.evaluate(()=>{const box=document.getElementById('des
   const nameField=await page.$eval('#desk-template-name',input=>input.value);
   check('the name starts as the desk’s',()=>assert.equal(nameField,'Main'));
   await page.screenshot({path:path.join(OUT,'desk-templates-02-save.png')});
+  await page.fill('[data-template-prompt]','Run the tests\nand report back');
+  await page.click(`[data-template-drop="${ids.shell}"]`);
+  assert.equal(await page.inputValue('textarea[data-template-prompt]'),'Run the tests\nand report back');
+  await page.click(`[data-template-drop="${ids.shell}"]`);
   await page.fill('[data-template-prompt]','Run the tests and report back');
   await page.click(`[data-template-drop="${ids.shell}"]`);
   const dropped=(await rows(page)).find(r=>r.name==='Shell').tag;
@@ -122,11 +126,26 @@ const dialogFits=page=>page.evaluate(()=>{const box=document.getElementById('des
   // Export: a file with the launch choices, no local id, no conversation, no environment.
   await page.click('#desk-button');await page.click('[data-desk-template-start]');await page.waitForSelector('#desk-template-dialog[open] [data-template-pick]');
   await page.hover('.desk-template-choice');
-  const [download]=await Promise.all([page.waitForEvent('download'),page.click('[data-template-export]')]);
+  const exportButton='#template-export-dialog [value=export]';
+  await page.click('[data-template-export]');
+  assert.equal(await page.locator('#template-export-dialog :checked').count(),0);
+  await page.keyboard.press('Escape');
+  await page.hover('.desk-template-choice');await page.click('[data-template-export]');
+  const [minimal]=await Promise.all([page.waitForEvent('download'),page.click(exportButton)]);
+  const stripped=JSON.parse(fs.readFileSync(await minimal.path(),'utf8'));
+  assert.deepEqual(stripped.pages,[]);
+  assert.ok(stripped.terminals.every(t=>!t.prompt));
+  assert.deepEqual(stripped.panes.map(p=>p.ref),['t1','t2']);
+  await page.hover('.desk-template-choice');await page.click('[data-template-export]');
+  await page.check('#template-export-dialog [name=prompts]');
+  await page.check('#template-export-dialog [name=pages]');
+  const [download]=await Promise.all([page.waitForEvent('download'),page.click(exportButton)]);
   const file=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
   check('the export is named for the template and holds the launch choices only',()=>{
     assert.equal(download.suggestedFilename(),'review-setup.agent-desk-template.json');
     assert.deepEqual(Object.keys(file),['format','version','name','layout','panes','terminals','pages']);
+    assert.equal(file.pages.length,1);
+    assert.equal(file.terminals[0].prompt,'Run the tests and report back');
     assert.equal(file.format,'agent-desk-desk-template');assert.ok(!('id' in file));
     assert.ok(!JSON.stringify(file).includes('abc123'));
   });
@@ -223,6 +242,11 @@ const dialogFits=page=>page.evaluate(()=>{const box=document.getElementById('des
   const startFits=await dialogFits(small);
   check('at 390px the start dialog fits the screen',()=>assert.ok(startFits));
   await small.screenshot({path:path.join(OUT,'desk-templates-07-start-narrow.png')});
+  await small.locator('.desk-template-choice').first().hover();
+  await small.locator('[data-template-export]').first().click();
+  assert.ok(await small.locator('#template-export-dialog').evaluate(d=>d.scrollWidth<=d.clientWidth&&d.getBoundingClientRect().right<=innerWidth));
+  await small.screenshot({path:path.join(OUT,'desk-template-export-390.png')});
+  await small.click('#template-export-dialog [value=cancel]');
   await phone.close();
   check('no page errors or native dialogs',()=>assert.deepEqual(errors,[]));
  }catch(error){failures.push('run');console.log('  FAIL  run :: '+(error.stack||error.message));}

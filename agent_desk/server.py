@@ -1346,7 +1346,8 @@ def template_action(action, payload):
         return {'templates': TEMPLATES.delete(payload.get('id'))}
     if action == 'template-export':
         template = TEMPLATES.get(payload.get('id'))
-        return {'file': desk_templates.file_of(template)}
+        return {'file': desk_templates.export_file(template, prompts=payload.get('prompts', True) is True,
+                                                    pages=payload.get('pages', True) is True)}
     if action == 'template-import':
         return {'template': TEMPLATES.add(desk_templates.read_file(payload.get('template')), imported=True), 'templates': TEMPLATES.list()}
     if action == 'template-review':

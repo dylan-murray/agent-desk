@@ -6,7 +6,7 @@ or CLI (with the command and shell mode it ran through, when those are not the u
 custom executable with its shell mode, its folder, its arguments and an optional starting prompt; plus the pane layout, sizes and web pages. Templates are kept in the data folder
 and can be exported to a file and imported, so a setup can be shared.
 
-A template never holds a conversation, a token or an environment value. It is built from the
+Templates omit conversation history and filter common credentials. They are built from the
 supervisor's restart records, which carry no environment, and Agent Desk's own additions to a
 command (resume flags, the readouts tool server, a continued conversation's hand-off prompt) are
 taken out. A terminal whose command looks like it carries a secret is left out rather than kept.
@@ -22,7 +22,7 @@ import shutil
 import threading
 import time
 from pathlib import Path
-from urllib.parse import urlsplit
+from urllib.parse import unquote_plus, urlsplit
 
 from agent_desk.desks import MOST_TERMINALS_PER_DESK, desk_name
 from agent_desk.saved_desks import LAYOUTS, PROFILE, _rect
@@ -66,6 +66,18 @@ def secret_in(text, argument=False):
         for pattern, kind in SECRET_ARG:
             if pattern.search(word):
                 return kind
+    return None
+
+
+def page_secret(url):
+    # Query and fragment parameters may be percent-encoded, including in SPA routes.
+    decoded = unquote_plus(url)
+    if found := secret_in(url) or secret_in(decoded):
+        return found
+    if urlsplit(url).username is not None:
+        return 'credentials in an address'
+    if re.search(r'(?i)[?&#;](?:session(?:[_-]?(?:id|key|token))?|sid|auth|code|jwt|sig(?:nature)?|x-amz-signature|refresh[_-]?token|id[_-]?token)=[^&#;]+', decoded):
+        return 'a session or credential parameter'
     return None
 
 
@@ -297,7 +309,7 @@ def clean_terminal(value):
     return clean | dict(args=list(args), prompt=prompt)
 
 
-def clean(value):
+def clean(value, *, stored=False):
     """A whole template, as stored or as read from a file, checked strictly. Returns the template's
     contents without the file's format marker; raises ValueError naming the first problem."""
     _fields(value, ('format', 'version', 'name', 'layout', 'panes', 'terminals', 'pages'), 'The template')
@@ -324,6 +336,9 @@ def clean(value):
         url = _text(page.get('url'), f'Web page {page["ref"]}’s address', 4000)
         if urlsplit(url).scheme not in ('http', 'https'):
             raise ValueError('Web pages must use an http or https address')
+        # Keep older local templates available. Recheck their URLs before sharing.
+        if not stored and (found := page_secret(url)):
+            raise ValueError(f'Web page {page["ref"]}’s address looks like it holds {found}')
         kept_pages.append(dict(ref=page['ref'], name=_text(page.get('name', ''), f'Web page {page["ref"]}’s name', 100, empty=True), url=url))
     refs = [t['ref'] for t in terminals] + [p['ref'] for p in kept_pages]
     if len(set(refs)) != len(refs):
@@ -341,6 +356,19 @@ def clean(value):
 def file_of(template):
     """The template as an export file: its contents with the format marker, never its local id."""
     return dict(format=FORMAT, version=VERSION, **{k: template[k] for k in ('name', 'layout', 'panes', 'terminals', 'pages')})
+
+
+def export_file(template, *, prompts=True, pages=True):
+    file = file_of(template)
+    if not prompts:
+        file['terminals'] = [dict(t, prompt='') for t in file['terminals']]
+    if not pages and file['pages']:
+        refs = {p['ref'] for p in file['pages']}
+        file['pages'] = []
+        file['panes'] = [dict(ref=p['ref']) for p in file['panes'] if p['ref'] not in refs]
+    if not file['terminals'] and not file['pages']:
+        raise ValueError('Include at least one terminal or page to export this template')
+    return file_of(clean(file))
 
 
 def summary(template):
@@ -377,7 +405,7 @@ def build(name, records, ids, layout, drop=(), prompts=None):
     for page in layout['pages']:
         if page['id'] in drop:
             continue
-        if (found := secret_in(page['url'])):
+        if (found := page_secret(page['url'])):
             left.append(dict(id=page['id'], reason=f'Its address looks like it holds {found}, so it is left out'))
             continue
         page_refs[page['id']] = f'p{len(pages) + 1}'
@@ -482,7 +510,7 @@ class DeskTemplates:
             try:
                 if not TEMPLATE_ID.match(item['id']) or type(item.get('created')) not in (int, float):
                     continue
-                items.append(dict(clean(file_of(item)), id=item['id'], created=item['created'], **({'imported': True} if item.get('imported') else {})))
+                items.append(dict(clean(file_of(item), stored=True), id=item['id'], created=item['created'], **({'imported': True} if item.get('imported') else {})))
             except (KeyError, TypeError, ValueError):
                 continue
         self.items = items[:MAX_TEMPLATES]

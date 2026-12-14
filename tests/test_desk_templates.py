@@ -353,6 +353,22 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(built['pages'], [dict(ref='p1', name='App', url='http://localhost:5173')])
         self.assertEqual({x['id']: x['reason'][:20] for x in left}, {'terminal-secret': 'Its command looks li', 'coordinator-1': 'Not running under Ag'})
 
+    def test_session_urls_are_omitted_on_save_and_refused_on_import_and_export(self):
+        for suffix in ['?session=fictional', '#/app?session_id=demo', '?%73id=demo', '#id_token=demo']:
+            url = 'https://example.invalid/app' + suffix
+            self.layout['pages'][0]['url'] = url
+            built, left, _ = desk_templates.build('Main', self.records, ['terminal-claude'], self.layout)
+            self.assertFalse(built['pages'])
+            self.assertEqual(left[0]['id'], 'web-1')
+            old = template(pages=[dict(ref='p1', name='Docs', url=url)])
+            with self.assertRaises(ValueError):
+                desk_templates.read_file(old)
+            local = desk_templates.clean(old, stored=True)
+            with self.assertRaises(ValueError):
+                desk_templates.export_file(local)
+            self.assertFalse(desk_templates.export_file(local, pages=False)['pages'])
+            self.assertEqual(local['pages'][0]['url'], url)
+
     def test_leaving_a_pane_out_drops_the_sizes_so_the_layout_tiles_afresh(self):
         built, _, _ = desk_templates.build('Main', self.records, ['terminal-claude', 'terminal-shell'], self.layout, drop={'terminal-shell'})
         self.assertEqual(built['panes'], [dict(ref='t1'), dict(ref='p1')])

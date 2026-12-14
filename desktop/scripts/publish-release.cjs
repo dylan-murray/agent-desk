@@ -49,7 +49,8 @@ function publishRelease({directory, root = path.resolve(__dirname, '../..'), env
   }
   if (releases.length === 0) {
     gh(['release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--title', tag, '--generate-notes',
-      '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.']);
+      '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.' +
+        (tag === '0.4.0' ? '\n\n**Upgrading from 0.3.0 or earlier?** Download and install the DMG manually. Version 0.4.0 adds automatic updates for future releases.' : '')]);
   }
   // Replace every file on retry so a partial draft cannot publish a previous
   // build's asset with this build's checksum. Published assets are skipped.
