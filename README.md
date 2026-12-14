@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Multiple coding agents. One desk.</strong><br>
+  <strong>Run, coordinate, and review coding agents in your browser or on macOS</strong><br>
   Review Claude’s diff, get a second opinion from Codex, and see when another PR needs you.
 </p>
 
