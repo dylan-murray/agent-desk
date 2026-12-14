@@ -12,15 +12,23 @@
   <sub>Apple Silicon · macOS 14 or later · <a href="https://github.com/dylan-murray/agent-desk/releases/latest">Release notes</a></sub>
 </p>
 
-**See everything.** Give Claude the wide pane for the signup form. Stack the tests and a cart fix beside it. Each terminal shows its branch, pull request, and checks, so you can spot a failing build at a glance.
+---
+
+## See everything
+
+Give Claude the wide pane for the signup form. Stack the tests and a cart fix beside it. Each terminal shows its branch, pull request, and checks, so you can spot a failing build at a glance.
 
 ![Three live terminals stay in view as the engineer opens the signup form files.](docs/images/terminals.webp)
 
-**Review everything.** Ask Codex for a second opinion on Claude’s diff. Read its comments inline, add your own, and pass the feedback to Claude. If a reviewed file changes, it shows up as unread again.
+## Review everything
+
+Ask Codex for a second opinion on Claude’s diff. Read its comments inline, add your own, and pass the feedback to Claude. If a reviewed file changes, it shows up as unread again.
 
 ![Codex leaves two inline comments on Claude’s signup form changes.](docs/images/review.webp)
 
-**Stay in control.** Every pane is a real terminal. Read Claude’s fix and run the tests yourself. Type `Commit it` when you’re ready. The other agents keep working alongside you.
+## Stay in control
+
+Every pane is a real terminal. Read Claude’s fix and run the tests yourself. Type `Commit it` when you’re ready. The other agents keep working alongside you.
 
 ![The engineer asks Claude to commit the signup form fixes while the tests and shopping cart sessions stay visible.](docs/images/commit.webp)
 
