@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong>Run, coordinate, and review coding agents in your browser or on macOS</strong><br>
+  <strong>Run, coordinate, and review coding agents in one terminal workspace</strong><br>
   Review Claude’s diff, get a second opinion from Codex, and see when another PR needs you.
 </p>
 
