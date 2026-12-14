@@ -824,11 +824,9 @@ class Handler(SimpleHTTPRequestHandler):
         if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120:
             raise ValueError('Name the session the review reports to')
         extra = ['--agent-name', name.strip(), '--session-id', identity, '--follow-pr', '--reviewers', json.dumps(review_agents())]
-        # The desktop app's tools have no loopback route back to the desk yet, so their notes wait to be copied.
-        if self.server.desktop:
-            extra += ['--feedback-adapter', 'manual']
-        else:
-            extra += ['--feedback-adapter', 'command', '--feedback-command', json.dumps([sys.executable, str(PROJECT_DIR / 'scripts' / 'review_bridge.py'), self.server.desk_url])]
+        # review_bridge uses the workspace's own transport, including the desktop Unix socket.
+        bridge = [sys.executable, str(PROJECT_DIR / 'scripts' / 'review_bridge.py'), self.server.desk_url]
+        extra += ['--feedback-adapter', 'command', '--feedback-command', json.dumps(bridge)]
         item = TOOL_RUNTIME.launch('code-review', cwd, 'pane-review-' + hashlib.sha256(identity.encode()).hexdigest()[:24], extra=extra)
         item = register_skill_ui({k: v for k, v in item.items() if k in ('id', 'title', 'skill', 'url', 'context')} | {'agent_id': identity}, self.server.workspace_key)
         return self.send_json(dict(item, **TOOL_RUNTIME.status(item['id'])))

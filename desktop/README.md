@@ -106,6 +106,12 @@ Closing the window or choosing Keep Running does not complete shutdown. If start
 
 If the backend exits before it is ready, Quit and Finish Previous Shutdown close the app once no managed terminals, tools or workers remain. If they do remain, the app restarts the backend so Stop Work and Quit can stop them; if it cannot, the app stays open.
 
+## Pane review feedback
+
+Open **Review** beside a local Claude Code or Codex terminal, add a line comment and choose **Send**. The review bridge uses the desktop workspace’s private socket. A busy terminal holds the feedback until its prompt is ready. The check mark confirms delivery to the terminal.
+
+Run `node test/pane-review.cjs` from `desktop/` to exercise this flow in Electron with a temporary Git repository and a fictional agent.
+
 ## Webhook adapters
 
 The event source connection dialog shows the real workspace address, private Unix socket, bearer token, and a copyable curl example. The workspace address is `agent-desk://WORKSPACE_ID`; it is distinct from the app window's `agent-desk://app` origin. A local adapter can submit using only its source token:
