@@ -16,7 +16,7 @@
 
 ![Agent Desk shows three live terminals side by side, then Codex reviews Claude’s changes inline.](docs/images/agent-desk-demo.webp)
 
-Agent Desk brings your coding agents, terminals, pull requests, and code reviews into one workspace. Work across multiple repositories, follow agents in parallel, and review changes as they happen. Built for developers who live in the terminal.
+A local-first workspace for running multiple coding agents in parallel. Real terminals, flexible layouts, integrated code review, GitHub checks, and agent-to-agent second opinions. Bring your own agents and work the way you want.
 
 ## Get started on macOS
 
