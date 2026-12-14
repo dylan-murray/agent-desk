@@ -14,23 +14,9 @@
 
 ---
 
-## See everything
+![Agent Desk shows three live terminals side by side, then Codex reviews Claude’s changes inline.](docs/images/agent-desk-demo.webp)
 
-Give Claude the wide pane for the signup form. Stack the tests and a cart fix beside it. Each terminal shows its branch, pull request, and checks, so you can spot a failing build at a glance.
-
-![Three live terminals stay in view as the engineer opens the signup form files.](docs/images/terminals.webp)
-
-## Review everything
-
-Ask Codex for a second opinion on Claude’s diff. Read its comments inline, add your own, and pass the feedback to Claude. If a reviewed file changes, it shows up as unread again.
-
-![Codex leaves two inline comments on Claude’s signup form changes.](docs/images/review.webp)
-
-## Stay in control
-
-Every pane is a real terminal. Read Claude’s fix and run the tests yourself. Type `Commit it` when you’re ready. The other agents keep working alongside you.
-
-![The engineer asks Claude to commit the signup form fixes while the tests and shopping cart sessions stay visible.](docs/images/commit.webp)
+Run coding agents side by side in real terminals. Each pane shows its branch, pull request, and checks. Open Claude’s diff, ask Codex for a second opinion, and add your own feedback while the other agents keep working.
 
 ## Get started on macOS
 
