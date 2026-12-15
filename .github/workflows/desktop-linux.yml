@@ -52,7 +52,10 @@ jobs:
       - name: Install and run the package on a clean Ubuntu
         run: |
           mkdir -p evidence && chmod 777 evidence
-          docker run --rm -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
+          # Keep Chromium's sandbox on. Docker drops CAP_SYS_ADMIN even for root, which stops the
+          # package's setuid chrome-sandbox from creating its namespaces as it does on a real desktop;
+          # Chromium also needs more than Docker's 64 MB of shared memory.
+          docker run --rm --cap-add SYS_ADMIN --shm-size 1g -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
             apt-get install -y -qq /src/dist/*.deb >/dev/null
