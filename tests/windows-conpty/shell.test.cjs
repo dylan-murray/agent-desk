@@ -78,6 +78,10 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('fixture-ready');
       shell.write('"resumed-$marker"\r');
       await expect('resumed-café');
+      if (process.env.AGENT_DESK_EVIDENCE_DIR) {
+        await expect('fixture-ready>');
+        await require('./renderer.cjs')(shell, process.env.AGENT_DESK_EVIDENCE_DIR);
+      }
     } finally { await stop(); }
     console.log('First shell exited after resize and interrupt');
     // Ctrl+C interrupts PowerShell builtins, but native children can outlive the console.
