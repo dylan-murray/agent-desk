@@ -10,8 +10,15 @@ const {Backend} = require('../src/backend.cjs');
 const {profilePaths} = require('../src/profile.cjs');
 const install = '/usr/lib/agent-desk', executable = '/usr/bin/agent-desk';
 const refused = process.argv.includes('--expect-refused');
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-deb-'));
+const before = process.argv.includes('--before-upgrade'), after = process.argv.includes('--after-upgrade');
+const base = before || after ? path.join(os.homedir(), 'ad-upgrade-fixture') : fs.mkdtempSync(path.join(os.tmpdir(), 'ad-deb-'));
 const profile = profilePaths(base, {}, true).root, data = path.join(profile, 'data');
+if (before) fs.mkdirSync(base, {mode: 0o700});
+const saved = path.join(data, 'fixture-workspace.txt');
+if (after) {
+  assert.equal(fs.readFileSync(saved, 'utf8'), 'Fictional workspace');
+  assert.ok(fs.existsSync(path.join(profile, 'runtime/app/old-runtime-fixture.txt')));
+}
 fs.mkdirSync(data, {recursive: true, mode: 0o700});
 const evidence = process.env.AGENT_DESK_EVIDENCE_DIR || base;
 // A desktop launcher's PATH: system folders only, as a graphical session gives it.
@@ -78,6 +85,17 @@ async function main() {
   const first = launch();
   await ready(first);
   assert.equal(backend.record.runtime, path.join(profile, 'runtime/app'), 'The backend runs from the verified profile runtime');
+  assert.equal(fs.existsSync(path.join(profile, 'runtime/app/old-runtime-fixture.txt')), before);
+  if (before) {
+    fs.writeFileSync(saved, 'Fictional workspace', {flag: 'wx'});
+    await backend.shutdown();
+    await stopAll();
+    return;
+  }
+  if (after) {
+    assert.equal(fs.readFileSync(saved, 'utf8'), 'Fictional workspace');
+    console.log('PASS: upgrade replaced the runtime and preserved profile data.');
+  }
   // The backend runs on the bundled Python even where the machine has its own.
   assert.equal(fs.realpathSync('/proc/' + backend.record.pid + '/exe'), fs.realpathSync(path.join(profile, 'runtime/python/bin/python3')));
   const config = await backend.request({path: '/config.js'});

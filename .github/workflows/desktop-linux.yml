@@ -51,6 +51,7 @@ jobs:
       # A clean Ubuntu with no Node or Python: install, run as an ordinary user, detect a modified install, uninstall.
       - name: Install and run the package on a clean Ubuntu
         run: |
+          bash desktop/test/deb-predecessor.sh dist/*.deb predecessor.deb
           mkdir -p evidence && chmod 777 evidence
           # Keep Chromium's sandbox on. Docker drops CAP_SYS_ADMIN even for root, which stops the
           # package's setuid chrome-sandbox from creating its namespaces as it does on a real desktop;
@@ -68,6 +69,12 @@ jobs:
             node=/usr/lib/agent-desk/resources/runtime/node/bin/node
             as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_CAPTURE_XVFB=1 AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
             as_fixture
+            apt-get remove -y -qq agent-desk >/dev/null
+            apt-get install -y -qq /src/predecessor.deb >/dev/null
+            as_fixture --before-upgrade
+            apt-get install -y -qq /src/dist/*.deb >/dev/null
+            as_fixture --after-upgrade
+            (cd /src/dist && sha256sum -c SHA256SUMS)
             printf "\n" >> /usr/lib/agent-desk/resources/build-info.json
             as_fixture --expect-refused
             apt-get remove -y -qq agent-desk >/dev/null
