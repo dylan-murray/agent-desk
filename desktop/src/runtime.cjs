@@ -29,7 +29,13 @@ function verifyRuntime(folder, manifest) {
 // app signature: trust an install only where no other user can change it (root
 // owns it and every folder above it, none writable by group or others), and
 // only while dpkg finds its files exactly as the package installed them.
-function verifyInstallation(appPath, {platform = process.platform, exec = execFileSync, stat = fs.lstatSync} = {}) {
+// Electron's fs presents app.asar as a folder with invented ownership; original-fs reports the real file.
+function realLstat(file) {
+  let real = fs;
+  try {real = require('original-fs');} catch { /* plain Node: fs is already real */ }
+  return real.lstatSync(file);
+}
+function verifyInstallation(appPath, {platform = process.platform, exec = execFileSync, stat = realLstat} = {}) {
   if (platform === 'darwin') {
     exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath.split('/Contents/')[0]], {stdio: 'pipe', timeout: 30000});
     return;
