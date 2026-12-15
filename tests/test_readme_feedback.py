@@ -2,16 +2,19 @@ import json
 import os
 from pathlib import Path
 import shlex
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
-from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler, SimpleHTTPRequestHandler, ThreadingHTTPServer
 from unittest.mock import patch
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+from agent_desk import readme_feedback
 from agent_desk.tool_runtime import ToolRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -144,3 +147,34 @@ class ReadmeFeedbackTests(unittest.TestCase):
                     browser.close()
             finally:
                 runtime.stop(tool['id']);desk.shutdown();desk.server_close();thread.join()
+
+
+class RefusalTests(unittest.TestCase):
+    def test_a_refused_post_reads_its_body_before_answering(self):
+        class Annotator(BaseHTTPRequestHandler):
+            def _send(self, status, body):
+                self.send_response(status); self.send_header('Content-Length', str(len(body)))
+                self.end_headers(); self.wfile.write(body)
+            def log_message(self, *args):
+                pass
+
+        class Refusing:
+            def allowed(self, handler, mutation=False):
+                return False
+
+        namespace = {'Handler': Annotator}
+        readme_feedback.install(namespace, Refusing())
+        server = ThreadingHTTPServer(('127.0.0.1', 0), namespace['Handler'])
+        thread = threading.Thread(target=server.serve_forever, daemon=True); thread.start()
+        self.addCleanup(thread.join); self.addCleanup(server.server_close); self.addCleanup(server.shutdown)
+        body = json.dumps({'request_id': 'fixture', 'ids': list(range(9000))}).encode()
+        with socket.create_connection(server.server_address, timeout=5) as client:
+            client.sendall(b'POST /desk-feedback/complete HTTP/1.1\r\nHost: fixture\r\nContent-Length: %d\r\n\r\n' % len(body))
+            # A body that arrives after the headers, as urllib sends it, must not meet a closed socket.
+            for half in (body[:len(body) // 2], body[len(body) // 2:]):
+                time.sleep(0.1); client.sendall(half)
+            reply = b''
+            while chunk := client.recv(4096):
+                reply += chunk
+        self.assertRegex(reply, rb'^HTTP/1\.[01] 403 ')
+        self.assertIn(b'token required', reply)
