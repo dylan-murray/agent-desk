@@ -44,7 +44,11 @@ function startOwner() {
   const child = fork(__filename, [], {windowsHide: true, execArgv: []});
   const requests = new Map();
   let serial = 0;
-  const closed = new Promise(resolve => child.once('close', resolve));
+  let watchdog;
+  const closed = new Promise(resolve => child.once('close', code => {
+    clearTimeout(watchdog);
+    resolve(code);
+  }));
   function fail(error) {
     for (const pending of requests.values()) pending.reject(error);
     requests.clear();
@@ -78,7 +82,11 @@ function startOwner() {
         stop: () => request({op: 'stop', id})};
     },
     close() {
-      if (child.connected) child.disconnect();
+      if (child.connected) {
+        child.disconnect();
+        watchdog = setTimeout(() => child.kill(), 20000);
+        watchdog.unref();
+      }
       return closed;
     }
   };

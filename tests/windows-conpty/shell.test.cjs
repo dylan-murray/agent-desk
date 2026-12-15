@@ -44,14 +44,16 @@ async function openShell(owner, cwd) {
     output = plain.slice(plain.indexOf(text) + text.length);
   }
   async function stop() {
-    await session.stop();
+    const code = await session.stop();
+    console.log('Stopped shell', shell.pid, 'exit code', code);
     await until(() => !alive(shell.pid), 'PowerShell exit');
   }
   try {
     await expect('fixture-ready');
+    console.log('Ready', shell.pid);
     assert.ok(Number.isInteger(shell.pid) && shell.pid > 0 && alive(shell.pid), 'PowerShell started');
   }
-  catch (error) { await stop(); throw error; }
+  catch (error) { console.error(error.stack); await stop(); throw error; }
   return {shell, session, expect, stop};
 }
 
@@ -82,6 +84,7 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('fixture-ready');
       await shell.write('"resumed-$marker"\r');
       await expect('resumed-café');
+      console.log('Interrupt and resume passed');
       if (process.env.AGENT_DESK_EVIDENCE_DIR) {
         await expect('fixture-ready>');
         // A fresh Electron process and profile must attach to the same PowerShell.
@@ -90,6 +93,9 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
           assert.ok(alive(shell.pid));
         }
       }
+    } catch (error) {
+      console.error(error.stack);
+      throw error;
     } finally { await stop(); }
     console.log('First shell exited after resize and interrupt');
     // Ctrl+C interrupts PowerShell builtins, but native children can outlive the console.
