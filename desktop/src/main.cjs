@@ -339,6 +339,8 @@ function connect() {
       retries.reset();
       return {connected: true};
     } catch (cause) {
+      // The window shows a short message; keep the cause for bug reports (message only, never the environment).
+      try {atomicJSON(path.join(profile.logs, 'startup-error.json'), {at: new Date().toISOString(), stage: state.stage, message: String(cause?.message || cause).slice(0, 2000)});} catch {}
       retryAllowed = !!backend && retryable(cause);
       const error = cause.userMessage || (state.stage === 'setup' || state.stage === 'preparing' ? 'Could not set up Agent Desk. Please try again.' : retryAllowed ? 'Could not connect to your workspace. Retrying automatically…' : 'Could not open your workspace. Please try again.');
       publish({connection: 'failed', error});return {connected: false, error};

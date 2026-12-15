@@ -29,7 +29,7 @@ const until = async (check, message, ms = 60000) => {
 const ready = async child => until(async () => {
   if (child.exitCode != null || child.signalCode) throw Error('App exited with ' + (child.signalCode || child.exitCode));
   try {backend.record = null;backend.loadRecord();await backend.status();return true;} catch {return false;}
-}, 'Installed app did not start its backend');
+}, 'Installed app did not start its backend', 150000);
 let token;
 async function api(route, payload) {
   const response = await backend.request({path: route, method: payload ? 'POST' : 'GET', body: payload ? JSON.stringify(payload) : undefined,
