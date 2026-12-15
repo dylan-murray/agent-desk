@@ -11,7 +11,9 @@
     "test": "node --test test/*.test.cjs",
     "stage": "node scripts/stage-runtime.cjs",
     "package": "npm run stage && electron-forge package --platform=darwin",
+    "package:linux": "npm run stage && electron-forge package --platform=linux",
     "make": "npm run stage && electron-forge make --platform=darwin && node scripts/make-dmg.cjs",
+    "make:linux": "npm run stage && electron-forge make --platform=linux",
     "test:smoke": "node test/smoke.cjs",
     "test:paste-drop": "node test/paste-drop.cjs",
     "test:packaged": "node test/packaged.cjs",
@@ -24,13 +26,15 @@
     "test:backend-lifecycle": "node test/backend-lifecycle.cjs",
     "test:webhooks": "node test/webhooks.cjs",
     "test:quit": "node test/quit.cjs",
-    "test:development-workflow": "node test/development-workflow.cjs"
+    "test:development-workflow": "node test/development-workflow.cjs",
+    "test:deb": "node test/deb.cjs"
   },
   "dependencies": {
     "ws": "8.23.0"
   },
   "devDependencies": {
     "@electron-forge/cli": "8.0.1",
+    "@electron-forge/maker-deb": "8.0.1",
     "@electron-forge/maker-zip": "8.0.1",
     "@electron-forge/plugin-base": "8.0.1",
     "@electron-forge/plugin-fuses": "8.0.1",

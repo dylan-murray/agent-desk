@@ -171,6 +171,16 @@ Internal runtimes are signed first; their final hashes are then sealed into the 
 
 Packaging generates `.build/build-info.json` with the shared app version, short commit, dirty flag, validated release tag (or null), and UTC packaging timestamp, then embeds it in the signed app's resources. Installed apps read this file without Git. Dirty detection includes staged, unstaged, and untracked source changes and respects Git's ignore rules; `.build/`, `out/`, dependency caches, and generated metadata are excluded. Forge uses the shared version for the macOS bundle and packaged package.json. The bundled Python source includes `pyproject.toml` so its runtime version stays consistent; installed Python wheels use distribution metadata.
 
+### Linux package (preview, not released)
+
+```sh
+npm run make:linux
+```
+
+On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps` and `git`. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Updates come from the package manager; the in-app updater is macOS-only.
+
+The **Linux desktop package** workflow builds the package and installs it in a clean `ubuntu:24.04` container with no Node or Python. It runs a fictional shell as an ordinary user under Xvfb, checks that a modified install refuses to start, and uninstalls. No Linux download is published yet. Before that, test a real desktop session (menu, clipboard, shortcuts, notifications), Wayland and a second distribution, and decide how updates and signing work.
+
 ### Desktop CI and automatic GitHub releases
 
 [The desktop workflow](../.github/workflows/desktop.yml) runs separately on Apple Silicon and Intel macOS 15 runners for pull requests that change desktop code, application code, relevant fixtures/tests, packaging manifests, or the workflow. Its manual **Run workflow** trigger performs validation only, even when a version tag is selected, unless signing is asked for (below); it never publishes. Pushes to `main` that change `pyproject.toml` first compare `[project].version` before and after the entire push. An unchanged version skips the desktop build and publishing jobs; a version decrease fails validation. Other branch pushes and tag pushes do not trigger this workflow.

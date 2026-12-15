@@ -1,0 +1,70 @@
+name: Linux desktop package
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'agent_desk/**'
+      - 'scripts/**'
+      - 'pyproject.toml'
+      - '.github/workflows/desktop-linux.yml'
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Install packaging tools
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq fakeroot dpkg
+      - run: npm ci
+        working-directory: desktop
+      - run: npx install-electron --no
+        working-directory: desktop
+      - name: Build the Debian package
+        run: npm run make:linux
+        working-directory: desktop
+      - name: Collect the package
+        run: |
+          mkdir -p dist
+          find desktop/out/make -name '*.deb' -exec cp {} dist/ \;
+          ls -l dist
+          test "$(ls dist/*.deb | wc -l)" = 1
+          dpkg-deb --info dist/*.deb
+          (cd dist && sha256sum *.deb | tee SHA256SUMS)
+      # A clean Ubuntu with no Node or Python: install, run as an ordinary user, detect a modified install, uninstall.
+      - name: Install and run the package on a clean Ubuntu
+        run: |
+          mkdir -p evidence && chmod 777 evidence
+          docker run --rm -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
+            export DEBIAN_FRONTEND=noninteractive
+            apt-get update -qq
+            apt-get install -y -qq /src/dist/*.deb xvfb xauth >/dev/null
+            useradd -m fixture
+            node=/usr/lib/agent-desk/resources/runtime/node/bin/node
+            as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
+            as_fixture
+            printf "\n" >> /usr/lib/agent-desk/resources/build-info.json
+            as_fixture --expect-refused
+            apt-get remove -y -qq agent-desk >/dev/null
+            test ! -e /usr/lib/agent-desk && test ! -e /usr/bin/agent-desk
+            echo "PASS: the package uninstalls cleanly."
+          '
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: agent-desk-linux-x64-deb
+          path: |
+            dist/
+            evidence/
+          retention-days: 7

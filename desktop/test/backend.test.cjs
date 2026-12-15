@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),http=require('node:http');
-const {Backend,atomicJSON}=require('../src/backend.cjs');
+const {Backend,atomicJSON,loginShell}=require('../src/backend.cjs');
 
 test('an unresponsive live backend is never replaced on reopen',async t=>{
   const root=fs.mkdtempSync(path.join(process.platform==='darwin'?'/private/tmp':os.tmpdir(),'ad-owner-'));
@@ -72,4 +72,14 @@ test('source runs start the backend with development tools; packaged runs stay p
     assert.match(args,/-m agent_desk\.desktop_backend --workspace-id [a-f0-9]{32}/);
     assert.equal(args.includes('--production'),!development);
   }
+});
+
+test('the PATH lookup uses zsh on macOS and the user\'s bash or zsh on Linux', () => {
+  const has = file => ['/bin/bash', '/usr/bin/zsh'].includes(file);
+  assert.equal(loginShell({SHELL:'/bin/bash'}, 'darwin', has), '/bin/zsh');
+  assert.equal(loginShell({SHELL:'/usr/bin/zsh'}, 'linux', has), '/usr/bin/zsh');
+  assert.equal(loginShell({SHELL:'/bin/zsh'}, 'linux', has), '/bin/bash', 'a missing shell falls back');
+  assert.equal(loginShell({SHELL:'/usr/bin/fish'}, 'linux', has), '/bin/bash');
+  assert.equal(loginShell({SHELL:'zsh'}, 'linux', has), '/bin/bash');
+  assert.equal(loginShell({}, 'linux', has), '/bin/bash');
 });

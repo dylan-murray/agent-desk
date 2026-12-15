@@ -29,6 +29,7 @@ let paneFullscreen = false;
 let retryAllowed = true, quitRequested = false;
 let initialConfiguration = null;
 let updater = {check() {}, windowShown() {}, installReady() {}, enabled: false};
+const updatesSupported = process.platform === 'darwin';
 const authority = applicationAuthority(windows);
 const timings = {launchedAt: Date.now() - Math.round(process.uptime() * 1000)};
 function markTiming(key) {if (!timings[key]) {timings[key] = Date.now();atomicJSON(path.join(profile.logs, 'startup-times.json'), timings);}}
@@ -66,10 +67,13 @@ async function boot() {
     try {history = privateJSON(historyFile);} catch {}
     history = nextVersionHistory(history, buildInfo.version, new Date().toISOString());
     try {atomicJSON(historyFile, history);} catch {}
-    updater = createUpdater({autoUpdater: require('electron').autoUpdater, dialog, info: buildInfo, window: () => mainWindow, history,
-      install: () => requestQuit({update: true}), onChange: update => publish({update}),
-      log: message => atomicJSON(path.join(profile.logs, 'updates.json'), {at: new Date().toISOString(), message})});
-    state = {...state, update: updater.status()};
+    // Electron's updater serves macOS builds; Linux packages update through the package manager.
+    if (updatesSupported) {
+      updater = createUpdater({autoUpdater: require('electron').autoUpdater, dialog, info: buildInfo, window: () => mainWindow, history,
+        install: () => requestQuit({update: true}), onChange: update => publish({update}),
+        log: message => atomicJSON(path.join(profile.logs, 'updates.json'), {at: new Date().toISOString(), message})});
+      state = {...state, update: updater.status()};
+    }
   }
   const appSession = session.fromPartition('persist:agent-desk');
   appSession.setPermissionCheckHandler(() => false);
@@ -142,7 +146,7 @@ async function boot() {
     shown.show();
   });
   const menu = Menu.buildFromTemplate([
-    {label: 'Agent Desk', submenu: [{role: 'about'}, ...app.isPackaged ? [{label: 'Check for Updates…', click: () => updater.check('menu')}] : [],
+    {label: 'Agent Desk', submenu: [{role: 'about'}, ...app.isPackaged && updatesSupported ? [{label: 'Check for Updates…', click: () => updater.check('menu')}] : [],
       {label: 'Show Agent Desk', click: show}, {type: 'separator'},
       {label: 'Retry Connection', click: () => void connect()},
       {label: 'Resume Scheduling and Launches', click: () => void resume()},
