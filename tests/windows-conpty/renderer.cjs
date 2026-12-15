@@ -32,10 +32,10 @@ module.exports = async function render(session, evidence, width) {
       const body = request.postDataJSON() || {};
       if (p === '/api/terminals/output') {
         assert.equal(url.searchParams.get('id'), id);
-        return route.fulfill({json: session.output(Number(url.searchParams.get('cursor')))});
+        return route.fulfill({json: await session.output(Number(url.searchParams.get('cursor')))});
       }
-      if (p === '/api/terminals/input' && body.id === id) session.input(body.data);
-      if (p === '/api/terminals/resize' && body.id === id) session.resize(body.cols, body.rows);
+      if (p === '/api/terminals/input' && body.id === id) await session.input(body.data);
+      if (p === '/api/terminals/resize' && body.id === id) await session.resize(body.cols, body.rows);
       const data = {'/api/agents': {agents: [agent]}, '/api/terminal-auth': {token: 'fixture', cwd: agent.cwd},
         '/api/feedback': {notes: [], deleted: []}, '/api/skill-uis': {uis: []}, '/api/tool-launchers': {launchers: []},
         '/api/skills': {skills: []}, '/api/special-agents': {roles: [], runs: [], inbox: []}};

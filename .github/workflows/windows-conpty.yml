@@ -23,6 +23,7 @@ jobs:
         with:
           node-version: '24'
       - run: npm ci --ignore-scripts
+        working-directory: desktop/windows
       - run: npm ci
         working-directory: .
       - run: npm ci
