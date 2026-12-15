@@ -4,6 +4,8 @@ The desktop app targets Apple Silicon and macOS 14+. Packaged builds bundle Pyth
 
 Desktop HTTP requests use native `fetch()` through `agent-desk://app` and a private Unix socket. Terminal events use one Electron message-port adapter over the existing socket transport. Agent Desk and compatible managed visual tools do not need TCP listening ports. Agent CLIs, login callbacks, MCP integrations, and development servers you run may use ports independently.
 
+At window widths of 760 px or less, the Mac app shows sessions as tabs below search and navigation. Hover over a tab or focus it with the keyboard to reveal its controls.
+
 ## Development
 
 Use Python 3.11+ and Node 24, matching desktop CI and the bundled Node runtime. For the first launch, start in the repository root:

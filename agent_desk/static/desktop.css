@@ -11,3 +11,62 @@
 .desktop-connection{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);z-index:1000;display:flex;align-items:center;gap:12px;width:max-content;max-width:calc(100% - 32px);padding:10px 14px;border:1px solid var(--border);border-radius:8px;background:var(--surface,#161719);color:var(--muted,#aaa);font-size:13px;line-height:1.6}
 .desktop-connection[hidden]{display:none}
 @media(max-width:760px){.desktop-mac .desktop-sidebar-header{flex-basis:calc(100% + 20px)}}
+
+/* Keep room for terminal output when the Mac window sits beside another app. */
+@media (max-width:760px) {
+  .desktop-mac .sidebar {padding-bottom:4px}
+  /* Let the search toolbar share the navigation row, keeping the session strip below. */
+  :where(.desktop-mac) #sidebar-sessions {display:contents}
+  .desktop-mac .sidebar .topbar {order:1;flex:0 0 auto;min-height:38px;margin:2px 0 0 auto;padding:0;border:0}
+  .desktop-mac .section-heading {flex:1;min-width:0;padding:2px 8px 0 0}
+  .desktop-mac .sidebar .session-menu {right:auto;left:0}
+  .desktop-mac .section-heading>div:first-child {display:none}
+  .desktop-mac .section-heading .session-toolbar {flex:1;min-width:0;margin:0}
+  /* One row of tabs, sized to match the navigation controls. */
+  .desktop-mac .agent-grid {
+    order:2;flex:0 0 100%;height:48px;padding-top:4px;align-items:flex-start;
+    gap:5px;scroll-snap-type:x proximity;
+  }
+  .desktop-mac .agent-grid .session-entry {
+    width:clamp(146px,calc((100vw - 32px) / 3),184px);min-width:0;scroll-snap-align:start;
+  }
+  .desktop-mac .agent-grid .session-entry>.session-row {
+    width:100%;min-width:0;height:36px;min-height:0;padding:4px 8px!important;gap:8px;
+    box-shadow:none;
+  }
+  .desktop-mac .agent-grid .session-entry::after {display:none}
+  .desktop-mac .agent-grid .session-avatar {width:21px;height:21px;margin:0;font-size:9px;border-radius:6px}
+  .desktop-mac .agent-grid .session-text:not(:has([data-attention="true"])) {padding-right:0}
+  .desktop-mac .agent-grid .session-folder,
+  .desktop-mac .agent-grid .session-folder+span {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .desktop-mac .agent-grid .session-heading {margin:0}
+  .desktop-mac .agent-grid .session-name {font-size:12px;font-weight:500}
+  .desktop-mac .agent-grid .session-entry>:is(.session-add,.session-remove) {
+    top:50%;right:2px;width:24px;height:26px;padding:5px;opacity:0;pointer-events:none;
+  }
+  .desktop-mac .agent-grid .managed-session>.session-add {right:26px}
+  .desktop-mac .agent-grid .session-entry:is(:hover,:focus-within)>:is(.session-add,.session-remove) {
+    opacity:1;pointer-events:auto;
+  }
+  .desktop-mac .agent-grid .session-entry:is(:hover,:focus-within)>.session-row {padding-right:26px!important}
+  .desktop-mac .agent-grid .managed-session:is(:hover,:focus-within)>.session-row {padding-right:50px!important}
+  .desktop-mac .agent-grid .nav-group-toggle {height:36px;flex-direction:row;width:auto;padding:4px 7px}
+  .desktop-mac .agent-grid .nav-group-name {writing-mode:horizontal-tb;max-width:90px}
+  .desktop-mac .agent-grid:has(>.empty) {height:auto}
+  .desktop-mac .agent-grid>.empty {display:flex;align-items:center;justify-content:space-between;width:100%;padding:4px}
+  .desktop-mac .agent-grid>.empty p {margin:0}
+  .desktop-mac #sidebar-sessions.no-sessions {display:none}
+  .desktop-mac .workspace-empty {grid-row:1}
+  .desktop-mac #agents-page {padding-top:6px}
+}
+@media (min-width:620px) and (max-width:760px) {
+  .desktop-mac .agent-grid .session-entry {width:calc((100vw - 37px) / 4)}
+}
+/* Leave a drag target between the wordmark and desk picker. Fullscreen centers the logo. */
+@media (min-width:480px) and (max-width:760px) {
+  .desktop-mac:not(.native-fullscreen) .sidebar .desk-switcher {
+    position:absolute;top:12px;right:10px;width:min(40%,250px);margin:0;
+    -webkit-app-region:no-drag;
+  }
+  .desktop-mac:not(.native-fullscreen) .desk-menu {left:auto;width:340px;max-height:calc(100dvh - 66px);overflow-y:auto}
+}
