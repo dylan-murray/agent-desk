@@ -11,7 +11,7 @@ const agent = {id, terminal_id: id, name: 'PowerShell', project: 'Windows termin
   cwd: 'C:/Fixture/Desk café', harness: 'shell', launch_profile: 'shell', source: 'terminal',
   status: 'idle', task: 'Interactive terminal', exit_code: null, events: [], updated: Date.now()/1000};
 
-module.exports = async function render(session, evidence) {
+module.exports = async function render(session, evidence, width) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-conpty-ui-'));
   const errors = [];
   let app;
@@ -44,12 +44,12 @@ module.exports = async function render(session, evidence) {
     await page.goto(origin + '/?poll=1');
     await page.evaluate(async id => {await refresh();selectPane(id);}, id);
     await page.waitForFunction(id => paneViews.get(id)?.term && !paneViews.get(id).restoring, id, {timeout: 15000});
-    for (const width of [1280, 600]) {
+    {
       await app.evaluate(({BrowserWindow}, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 800), width);
       await page.waitForFunction(width => innerWidth === width, width);
-      const marker = 'PowerShell ready at ' + width;
+      const marker = 'PowerShell ready at ' + width + ' café';
       await page.evaluate(id => paneViews.get(id).term.focus(), id);
-      await page.keyboard.type('Clear-Host; "PowerShell ready at " + ' + width);
+      await page.keyboard.type('Clear-Host; "PowerShell ready at " + ' + width + ' + " $marker"');
       await page.keyboard.press('Enter');
       await page.waitForFunction(({id, marker}) => {
         const buffer = paneViews.get(id).term.buffer.active;

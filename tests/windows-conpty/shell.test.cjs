@@ -83,7 +83,11 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('resumed-café');
       if (process.env.AGENT_DESK_EVIDENCE_DIR) {
         await expect('fixture-ready>');
-        await require('./renderer.cjs')(session, process.env.AGENT_DESK_EVIDENCE_DIR);
+        // A fresh Electron process and profile must attach to the same PowerShell.
+        for (const width of [1280, 600]) {
+          await require('./renderer.cjs')(session, process.env.AGENT_DESK_EVIDENCE_DIR, width);
+          assert.ok(alive(shell.pid));
+        }
       }
     } finally { await stop(); }
     console.log('First shell exited after resize and interrupt');
