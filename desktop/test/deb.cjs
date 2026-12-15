@@ -95,6 +95,8 @@ async function main() {
   const read = async () => {const out = last = await api('/api/terminals/output?id=' + encodeURIComponent(terminal.id) + '&cursor=' + cursor);cursor = out.cursor;screen += Buffer.from(out.data, 'base64').toString('utf8');return screen;};
   const why = async () => JSON.stringify({launched: terminal, last: last && {...last, data: undefined}, screen: screen.slice(-400),
     terminals: await api('/api/terminals').catch(error => String(error))});
+  // Type only once the shell has drawn its prompt.
+  await until(async () => (await read()).length > 0, 'Shell printed nothing', 20000).catch(async error => {throw Error(error.message + ': ' + await why());});
   await api('/api/terminals/resize', {id: terminal.id, cols: 101, rows: 33});
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('printf "marker:%s:%s\\n" "$(pwd)" "$(stty size)"\r').toString('base64')});
   await until(async () => (await read()).includes('marker:' + folder + ':33 101'), 'Shell did not answer with its folder and size', 20000)
@@ -107,12 +109,14 @@ async function main() {
   assert.equal(second.exitCode, 0);
   const pid = backend.record.pid;
   assert.equal((await backend.status()).pid, pid);
-  // Closing the app keeps managed terminals; reopening reattaches.
-  first.kill('SIGTERM');await until(() => first.exitCode != null || first.signalCode, 'App did not close', 20000);
+  // If the app dies, its backend and terminals keep running and a relaunch reattaches.
+  // (Closing the window only hides it; quitting asks before stopping work.)
+  first.kill('SIGKILL');await until(() => first.exitCode != null || first.signalCode, 'App did not exit', 20000);
   const third = launch();await ready(third);
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('echo "after-reopen"\r').toString('base64')});
   await until(async () => (await read()).includes('\nafter-reopen'), 'Terminal did not survive reopening the app', 20000);
-  console.log('PASS: closing and reopening the app keeps the terminal.');
+  assert.equal((await backend.status()).pid, pid, 'The same backend serves the relaunched app');
+  console.log('PASS: after the app is killed, relaunching reattaches to the same backend and terminal.');
   await api('/api/terminals/stop', {id: terminal.id});
   await backend.shutdown();
   await stopAll();
