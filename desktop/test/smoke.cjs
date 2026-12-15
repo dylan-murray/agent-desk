@@ -208,14 +208,22 @@ let electron, manager, electronLog = '';
   assert.ok(bounds.height <= nav.height && bounds.width <= 150 && bounds.y >= nav.y + nav.height + 8);
   const remove = page.locator('.session-remove').first();
   await page.mouse.move(1,1);
-  assert.equal(await remove.evaluate(el=>getComputedStyle(el).opacity),'0');
+  await page.waitForFunction(() => {
+    const button = document.querySelector('.session-remove');
+    return button && getComputedStyle(button).opacity === '0';
+  }, null, {timeout: 5000});
   await tab.hover();
   await remove.click({trial:true});
   const close = await remove.boundingBox();
   assert.ok(close.x + close.width <= bounds.x + bounds.width && close.y + close.height <= bounds.y + bounds.height);
   await page.mouse.move(1,1);
-  await remove.focus();
-  assert.equal(await remove.evaluate(el=>getComputedStyle(el).opacity),'1');
+  // Session refreshes replace the list. Focus and inspect the same live button in one renderer turn.
+  await page.waitForFunction(() => {
+    const button = document.querySelector('.session-remove');
+    if (!button) return false;
+    button.focus();
+    return document.activeElement === button && getComputedStyle(button).opacity === '1';
+  }, null, {timeout: 5000});
   const picker = await page.locator('#desk-button').boundingBox();
   const logo = await page.locator('.brand-lockup').boundingBox();
   assert.ok(picker.x > logo.x + logo.width && picker.y + picker.height <= 60);

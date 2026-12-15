@@ -836,7 +836,7 @@ Each new run saves its exact automation instructions and triggering event, uses 
 
 ## macOS desktop app
 
-Agent Desk also has a macOS desktop app for Apple Silicon on macOS 14+. For source development, use Python 3.11+ and Node.js 24, matching desktop CI and the bundled Node runtime, and complete the dependency installation in [desktop setup](../desktop/README.md#development). Then launch from the repository root:
+Agent Desk also has a macOS desktop app for macOS 14+. Choose the `arm64` DMG for Apple Silicon or the `x64` DMG for Intel when available on the release page. For source development, use Python 3.11+ and Node.js 24, matching desktop CI and the bundled Node runtime, and complete the dependency installation in [desktop setup](../desktop/README.md#development). Then launch from the repository root:
 
 ```sh
 npm --prefix desktop start

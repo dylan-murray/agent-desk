@@ -3,12 +3,12 @@ const fs = require('node:fs');
 const path = require('node:path');
 const {execFileSync} = require('node:child_process');
 const root = path.resolve(__dirname, '..');
-const source = path.join(root, 'out/Agent Desk-darwin-arm64/Agent Desk.app');
-if (!fs.existsSync(source)) throw Error('Package the arm64 app before creating the DMG');
+const source = path.join(root, `out/Agent Desk-darwin-${process.arch}/Agent Desk.app`);
+if (!fs.existsSync(source)) throw Error(`Package the ${process.arch} app before creating the DMG`);
 const staging = fs.mkdtempSync(path.join(root, '.build/dmg-'));
 fs.cpSync(source, path.join(staging, 'Agent Desk.app'), {recursive: true, dereference: false, verbatimSymlinks: true});
 fs.symlinkSync('/Applications', path.join(staging, 'Applications'));
-const output = path.join(root, 'out/make/Agent-Desk-arm64.dmg');
+const output = path.join(root, `out/make/Agent-Desk-${process.arch}.dmg`);
 fs.mkdirSync(path.dirname(output), {recursive: true});
 // hdiutil create sometimes fails with "Resource busy" while macOS still holds the image it is building
 // (seen on GitHub's macOS runners). That passes on a retry a few seconds later.
