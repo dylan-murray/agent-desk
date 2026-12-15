@@ -1,5 +1,5 @@
 'use strict';
-// Exercise the installed Debian package on a clean machine: no system Node or Python,
+// Exercise the installed Debian package on a clean machine (the workflow checks the package brings no Node or Python),
 // a disposable profile, a fictional shell, and the package's own bundled runtimes.
 // Run it as an ordinary user with the bundled Node, under a display (xvfb-run):
 //   /usr/lib/agent-desk/resources/runtime/node/bin/node desktop/test/deb.cjs
@@ -64,9 +64,6 @@ function readLogs() {
 
 async function main() {
   if (refused) return refusedStart();
-  // A clean machine: nothing but the package provides Node or Python.
-  for (const tool of ['node', 'python3', 'python'])
-    assert.notEqual(spawnSync('/bin/sh', ['-c', 'command -v ' + tool], {env}).status, 0, tool + ' must not be installed system-wide for this check');
   assert.equal(process.getuid() === 0, false, 'Run as an ordinary user');
   const resources = path.join(install, 'resources'), runtime = path.join(resources, 'runtime');
   const manifest = JSON.parse(fs.readFileSync(path.join(runtime, 'manifest.json'), 'utf8'));
@@ -81,6 +78,8 @@ async function main() {
   const first = launch();
   await ready(first);
   assert.equal(backend.record.runtime, path.join(profile, 'runtime/app'), 'The backend runs from the verified profile runtime');
+  // The backend runs on the bundled Python even where the machine has its own.
+  assert.equal(fs.realpathSync('/proc/' + backend.record.pid + '/exe'), fs.realpathSync(path.join(profile, 'runtime/python/bin/python3')));
   const config = await backend.request({path: '/config.js'});
   assert.match(Buffer.from(config.body, 'base64').toString(), /"development": false/);
   token = (await api('/api/terminal-auth')).token;

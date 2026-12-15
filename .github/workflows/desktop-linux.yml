@@ -52,7 +52,11 @@ jobs:
           docker run --rm -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq /src/dist/*.deb xvfb xauth >/dev/null
+            apt-get install -y -qq /src/dist/*.deb >/dev/null
+            # The package and its dependencies bring no Node or Python of their own.
+            for tool in node nodejs python3 python; do if command -v "$tool"; then echo "The package pulled in $tool"; exit 1; fi; done
+            # The display tools may; the test checks that the app runs its bundled runtimes regardless.
+            apt-get install -y -qq xvfb xauth >/dev/null
             useradd -m fixture
             node=/usr/lib/agent-desk/resources/runtime/node/bin/node
             as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
