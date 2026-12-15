@@ -1,7 +1,7 @@
 // Prove the real Chromium/custom-protocol boundary before sharing native fetch.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path');
 const {_electron}=require('../../node_modules/playwright');
-const base=fs.mkdtempSync('/private/tmp/ad-http-');
+const base=fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/private/tmp' : require('node:os').tmpdir(), 'ad-http-'));
 let electron;
 (async()=>{
   electron=await _electron.launch({executablePath:require('../node_modules/electron'),args:[path.join(__dirname,'fixtures/transport.cjs')],env:{...process.env,AGENT_DESK_TRANSPORT_FIXTURE:base}});

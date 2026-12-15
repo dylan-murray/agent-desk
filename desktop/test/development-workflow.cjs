@@ -12,7 +12,7 @@ const {Backend} = require('../src/backend.cjs');
 const {managedProcesses} = require('../src/runtime.cjs');
 const {profilePaths} = require('../src/profile.cjs');
 const root = path.resolve(__dirname, '../..');
-const base = fs.mkdtempSync('/private/tmp/ad-dev-flow-');
+const base = fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/private/tmp' : os.tmpdir(), 'ad-dev-flow-'));
 const evidence = process.env.AGENT_DESK_EVIDENCE_DIR || os.tmpdir();fs.mkdirSync(evidence, {recursive: true});
 const python = process.env.AGENT_DESK_PYTHON || execFileSync('/usr/bin/which', ['python3'], {encoding: 'utf8'}).trim();
 // The stand-in interpreter fails while BROKEN exists, like a backend edit with a syntax error.
@@ -59,15 +59,40 @@ async function restartAndPopout() {
   let page = await app.firstWindow();await connected(page);
   const manager = new Backend({dataDir: profile.data, source: root, python: 'unused', node: 'unused', env});manager.loadRecord();
   const first = manager.record.pid;
-  const terminal = await page.evaluate(() => terminalRequest('/api/terminals/launch', {cwd: '/private/tmp', argv: ['/bin/sh'], name: 'Fictional shell'}));
+  const project = path.join(base, 'Café fixture');
+  fs.mkdirSync(project);
+  const terminal = await page.evaluate(cwd => terminalRequest('/api/terminals/launch', {cwd, argv: ['/bin/sh'], name: 'Fictional shell'}), project);
   await page.evaluate(async id => {await refresh();selectPane(id);}, terminal.id);
   const identity = await page.evaluate(() => window.fixtureIdentity = crypto.randomUUID());
+  const command = line => page.evaluate(([id, data]) => terminalRequest('/api/terminals/input', {id, data}),
+    [terminal.id, Buffer.from(line + '\n').toString('base64')]);
+  const expectOutput = text => page.waitForFunction(([id, text]) => {
+    const buffer = paneViews.get(id)?.term?.buffer.active;
+    if (!buffer) return false;
+    for (let i = 0; i < buffer.length; i++) {
+      if (buffer.getLine(i)?.translateToString(true).trim() === text) return true;
+    }
+    return false;
+  }, [terminal.id, text], {timeout: 15000});
+  // A shell-local variable distinguishes the surviving process from a newly launched shell.
+  await command('marker="café"; echo "started-$marker"');
+  await expectOutput('started-café');
+  await command('basename "$PWD"');
+  await expectOutput('Café fixture');
+  // Confirm the renderer can reach the surviving terminal before sending any non-replayable input.
+  const terminalReady = () => until(async () => page.evaluate(async id => {
+    const response = await fetch('/api/agents');
+    return response.ok && (await response.json()).agents.some(row => row.id === id && row.exit_code === null);
+  }, terminal.id), 'terminal did not reconnect', 30000);
   // Restart Backend loads Python edits without losing the terminal or the document.
   await menu(app, 'Restart Backend');
   await until(async () => {try {manager.record = null;manager.loadRecord();return manager.record.pid !== first && (await manager.status()).sessions.some(row => row.id === terminal.id);} catch {return false;}}, 'backend did not restart under the surviving terminal', 30000);
+  await terminalReady();
   await connected(page);
   assert.equal(await page.evaluate(() => window.fixtureIdentity), identity);
   assert.equal(alive(first), false);
+  await command('echo "restarted-$marker"');
+  await expectOutput('restarted-café');
   // A crash after an edit that breaks the backend: Retry and Quit must not orphan the terminal.
   fs.writeFileSync(broken, '');
   process.kill(manager.record.pid, 'SIGKILL');
@@ -81,9 +106,15 @@ async function restartAndPopout() {
   // Fixing the source and pressing Retry reconnects to the same terminal.
   fs.unlinkSync(broken);
   await page.evaluate(() => agentDeskDesktop.recover('retry'));
+  await terminalReady();
   await connected(page);
   assert.equal(await page.evaluate(() => window.fixtureIdentity), identity);
   assert.ok((await page.evaluate(() => terminalRequest('/api/agents'))).agents.some(row => row.id === terminal.id && row.exit_code === null));
+  await command('echo "recovered-$marker"');
+  await expectOutput('recovered-café');
+  await page.evaluate(id => terminalRequest('/api/terminals/resize', {id, cols: 97, rows: 31}), terminal.id);
+  await command('stty size');
+  await expectOutput('31 97');
   console.log('PASS: Restart Backend and post-edit crash recovery keep the terminal, document and refuse an orphaning Quit.');
 
   // Tool pop-out: its own window, its own origin, no desk authority.
