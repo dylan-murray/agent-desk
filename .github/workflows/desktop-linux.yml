@@ -41,6 +41,9 @@ jobs:
           ls -l dist
           test "$(ls dist/*.deb | wc -l)" = 1
           dpkg-deb --info dist/*.deb
+          # Every user runs the root-owned install: no private folders or files, nothing writable by others.
+          unreadable=$(dpkg-deb --contents dist/*.deb | awk '($1 ~ /^d/ && $1 !~ /^dr.xr.xr.x/) || ($1 ~ /^-/ && $1 !~ /^-r..r..r../) || ($1 !~ /^l/ && ($1 ~ /^.....w/ || $1 ~ /^........w/)) {print}')
+          if [ -n "$unreadable" ]; then echo "$unreadable"; exit 1; fi
           (cd dist && sha256sum *.deb | tee SHA256SUMS)
       # A clean Ubuntu with no Node or Python: install, run as an ordinary user, detect a modified install, uninstall.
       - name: Install and run the package on a clean Ubuntu
