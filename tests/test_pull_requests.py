@@ -125,17 +125,33 @@ class PullRequestPollTests(GhFixture):
         self.poll()
         self.assertNotIn(['api', 'graphql'], [call[1:3] for call in self.calls()[before:]])
 
-    def test_no_pull_request_signed_out_or_missing_gh_shows_nothing(self):
+    def test_lookup_problems_are_safe_and_clear_on_recovery(self):
+        with mock.patch.dict(os.environ, {'GH_TOKEN': '', 'GITHUB_TOKEN': 'secret-fixture'}):
+            self.answer(code=1, stderr='HTTP 401: Bad credentials secret-fixture')
+            self.poll()
+            problem = self.prs.problem(self.repo)
+            self.assertEqual(problem['kind'], 'auth')
+            self.assertIn('GITHUB_TOKEN', problem['detail'])
+            self.assertNotIn('secret-fixture', str(problem))
+        self.answer(code=1, stderr='HTTP 403: API rate limit exceeded')
+        self.poll()
+        self.assertEqual(self.prs.problem(self.repo)['kind'], 'limit')
+        self.answer(pull_request())
+        self.poll()
+        self.assertIsNone(self.prs.problem(self.repo))
+        self.assertEqual(self.prs.status(self.repo)['number'], 42)
+
+    def test_no_pull_request_signed_out_and_missing_gh_are_distinct(self):
         self.answer(code=1, stderr='no pull requests found for branch "feature/fixture"')
         self.poll()
-        self.assertIsNone(self.prs.status(self.repo))
+        self.assertIsNone(self.prs.problem(self.repo))
         self.answer(code=4, stderr='To get started with GitHub CLI, please run:  gh auth login')
         self.poll()
-        self.assertIsNone(self.prs.status(self.repo))
+        self.assertEqual(self.prs.problem(self.repo)['kind'], 'auth')
         self.answer(pull_request())
         with mock.patch.dict(os.environ, {'PATH': f'/usr/bin{os.pathsep}/bin'}):
             self.poll()
-        self.assertIsNone(self.prs.status(self.repo))
+        self.assertEqual(self.prs.problem(self.repo)['kind'], 'missing')
         self.assertEqual(self.prs.snapshot(), {'events': []})
 
     def test_a_github_enterprise_remote_shows_its_pull_request(self):
@@ -205,6 +221,7 @@ class PullRequestPollTests(GhFixture):
         self.poll()
         self.answer(code=1, stderr='error connecting to api.github.com')
         self.poll()
+        self.assertEqual(self.prs.problem(self.repo)['kind'], 'unavailable')
         self.poll()
         self.assertEqual(self.prs.status(self.repo)['number'], 42)
         self.poll()

@@ -3,10 +3,7 @@
 A terminal's main pull request is the one for the branch its folder has checked out. Pull request
 links the terminal prints (gh pr create prints one, agents paste theirs) join it as well.
 
-Nothing here reaches the page as an error: without gh, a sign-in, a GitHub remote or a pull
-request for the branch, a folder simply has no pull request. GitHub Enterprise works the same way:
-gh knows which hosts it is signed into, so any remote with a host is asked about.
-
+Lookup failures stay in memory, separate from PR history and Inbox events.
 Every pull request the desk sees is kept in SQLite with each terminal that showed it, and that terminal's
 harness session, so a pull request leads back to the conversation it came from. Hiding one is a mark on
 that terminal's sighting, and it can be undone. Pull requests nobody has seen for a year are dropped."""
@@ -24,6 +21,7 @@ from contextlib import closing
 from pathlib import Path
 
 from agent_desk import schema
+from agent_desk.github_status import lookup_problem
 
 FIELDS = 'number,title,url,state,isDraft,reviewDecision,statusCheckRollup,latestReviews,headRefName'
 FAILED = {'FAILURE', 'ERROR', 'TIMED_OUT', 'CANCELLED', 'ACTION_REQUIRED', 'STARTUP_FAILURE'}
@@ -87,9 +85,10 @@ def branch_of(repo):
     return result.stdout.strip() or None if result.returncode == 0 else None
 
 
-def hosted_remote(repo):
+def hosted_remote(repo, github_only=False):
+    pattern = re.compile(r"^(?:[a-z+.-]+://)?(?:[^@/]+@)?github[.]com[:/]", re.I) if github_only else HOSTED
     result = run(['git', '-C', repo, 'remote', '-v'], repo, 5)
-    return result.returncode == 0 and any(HOSTED.match(line.split()[1]) for line in result.stdout.splitlines() if len(line.split()) > 1)
+    return result.returncode == 0 and any(pattern.match(line.split()[1]) for line in result.stdout.splitlines() if len(line.split()) > 1)
 
 
 def links_in(text):
@@ -298,6 +297,10 @@ class PullRequests:
             dropped = db.execute('DELETE FROM pull_requests WHERE last_seen_at < ?', (now - KEPT_UNSEEN,)).rowcount
         return dropped
 
+    def problem(self, repo):
+        with self.lock:
+            return self.folders.get(repo, {}).get("problem")
+
     def status(self, repo, terminal=None, now=None):
         """The terminal's main pull request with the others it printed under 'others', or None."""
         now = time.time() if now is None else now
@@ -467,7 +470,7 @@ class PullRequests:
             entries += [self.links[url] for terminal in terminals for url in self.printed.get(terminal, {}) if url in self.links]
             for entry in entries:
                 # A folder with no pull request, or a remote gh doesn't know, keeps its usual wait.
-                if entry['pr'] and entry['pr']['state'] in ('open', 'draft') and entry['next'] - now <= self.interval:
+                if (entry.get('problem') or (entry['pr'] and entry['pr']['state'] in ('open', 'draft'))) and entry['next'] - now <= self.interval:
                     entry['next'] = min(entry['next'], max(now, entry['next'] - self.interval + gap))
         self.woken.set()
 
@@ -493,7 +496,7 @@ class PullRequests:
         with self.lock:
             self.repos = repo_of
             self.terminals = sessions
-            for repo in [r for r in self.folders if r not in repos or not gh]:
+            for repo in [r for r in self.folders if r not in repos]:
                 del self.folders[repo]
             for store in (self.printed, self.cursors, self.overlap, self.merges):
                 for terminal in [t for t in store if t not in running]:
@@ -501,9 +504,8 @@ class PullRequests:
         if not gh:
             with self.lock:
                 self.links.clear()
-            return
         merged = []
-        if self.output:
+        if gh and self.output:
             for terminal in running:
                 try:
                     if self.scan(terminal, now):
@@ -516,13 +518,15 @@ class PullRequests:
             if self.stopping.is_set():
                 break
             entry = self.folders.get(repo)
-            if entry and now < entry['next']:
+            if entry and now < entry['next'] and entry.get('has_cli', True) == bool(gh):
                 continue
             try:
                 self.observe(gh, repo, terminal, now)
             except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
                 with self.lock:
                     self.folders[repo] = dict(entry or {'branch': None, 'pr': None, 'reviews': {}, 'failures': 0}, next=now + self.interval)
+        if not gh:
+            return
         with self.lock:
             # A printed link that is some folder's branch pull request is already polled there.
             branch_urls = {entry['pr']['url'] for entry in self.folders.values() if entry['pr']}
@@ -549,24 +553,31 @@ class PullRequests:
         previous = self.folders.get(repo)
         branch = branch_of(repo)
         data, failures, delay = None, 0, self.interval
-        if branch and hosted_remote(repo):
-            result = run([gh, 'pr', 'view', '--json', FIELDS], repo, 25)
-            if result.returncode == 0:
-                data = json.loads(result.stdout)
-            elif 'known github host' in result.stderr.lower():
-                delay = max(self.interval, UNKNOWN_HOST_RECHECK)
-            elif 'no pull requests found' not in result.stderr.lower() and previous and previous['branch'] == branch:
-                # Signed out, offline or rate limited: keep the last answer briefly, then show nothing.
+        problem = None
+        if branch and hosted_remote(repo, github_only=not gh):
+            if not gh:
+                problem = lookup_problem()
+            else:
+                try:
+                    result = run([gh, 'pr', 'view', '--json', FIELDS], repo, 25)
+                    problem = lookup_problem(result.returncode, result.stderr)
+                    if result.returncode == 0:
+                        data = json.loads(result.stdout)
+                    elif 'known github host' in result.stderr.lower():
+                        delay = max(self.interval, UNKNOWN_HOST_RECHECK)
+                except (OSError, subprocess.SubprocessError, ValueError):
+                    problem = lookup_problem(1)
+            if problem and gh and previous and previous['branch'] == branch:
                 failures = previous.get('failures', 0) + 1
                 if failures <= TOLERATED_FAILURES:
                     with self.lock:
-                        self.folders[repo] = dict(previous, failures=failures, next=now + self.interval)
+                        self.folders[repo] = dict(previous, problem=problem, failures=failures, next=now + self.interval)
                     return
         pr, reviews = (summary(data), reviews_of(data)) if data else (None, {})
         if pr and pr['state'] in ('open', 'draft'):
             pr['comments'] = unresolved(gh, pr['url'], repo)
         with self.lock:
-            self.folders[repo] = {'branch': branch, 'pr': pr, 'reviews': reviews, 'failures': failures, 'next': now + delay}
+            self.folders[repo] = {'branch': branch, 'problem': problem, 'has_cli': bool(gh), 'pr': pr, 'reviews': reviews, 'failures': failures, 'next': now + delay}
             # The first look at a pull request is its baseline: only changes seen while watching reach the Inbox,
             # and only for a terminal in the folder that still shows it.
             watching = [t for t, r in self.repos.items() if r == repo and pr and pr['url'] not in self.forgotten.get(t, ())]

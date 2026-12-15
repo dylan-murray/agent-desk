@@ -51,6 +51,11 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlparse
 
 SKILL_DIR = Path(__file__).resolve().parent
+# The review tool also runs directly, outside the package entry point.
+sys.path.insert(0, str(SKILL_DIR.parents[2]))
+from agent_desk.github_status import lookup_problem  # noqa: E402
+sys.path.pop(0)
+
 VENDOR = SKILL_DIR / "vendor"
 NOTES_ROOT = Path(os.environ.get("REVIEW_APP_HOME", Path.home() / ".cache" / "review-app"))
 REVIEWER_ENV = "REVIEW_APP_USER"
@@ -926,14 +931,20 @@ def pr_coordinates(url: str) -> tuple[str, str, int]:
     return m.group(1), m.group(2), int(m.group(3))
 
 
+class GitHubError(RuntimeError):
+    def __init__(self, problem):
+        self.problem = problem
+        super().__init__(problem["title"] + ". " + problem["detail"])
+
+
 def gh_pages(path: str) -> list:
     import shutil
 
     if not shutil.which("gh"):
-        raise RuntimeError("gh CLI not found on PATH (install it, then `gh auth login`)")
+        raise GitHubError(lookup_problem())
     result = subprocess.run(["gh", "api", "--paginate", "--slurp", path], capture_output=True, text=True, timeout=120, check=False)
     if result.returncode:
-        raise RuntimeError(f"gh api {path} failed: {(result.stderr or result.stdout).strip()[-300:]}")
+        raise GitHubError(lookup_problem(result.returncode, result.stderr) or lookup_problem(1))
     return [item for page in json.loads(result.stdout or "[]") for item in page]
 
 
@@ -952,13 +963,20 @@ def branch_pr(repo: Path) -> dict | None:
     import shutil
 
     if not shutil.which("gh"):
+        if github_remotes(repo):
+            raise GitHubError(lookup_problem())
         return None
     try:
         result = subprocess.run(["gh", "pr", "view", "--json", "url,state,baseRefName,title"], cwd=repo, capture_output=True, text=True,
                                 timeout=30, check=False, stdin=subprocess.DEVNULL)
-        data = json.loads(result.stdout) if result.returncode == 0 else {}
-    except (OSError, ValueError, subprocess.SubprocessError):
-        return None
+        if result.returncode:
+            problem = lookup_problem(result.returncode, result.stderr)
+            if problem and (problem["kind"] != "auth" or github_remotes(repo) or "401" in result.stderr):
+                raise GitHubError(problem)
+            return None
+        data = json.loads(result.stdout)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        raise GitHubError(lookup_problem(1)) from exc
     if data.get("state") != "OPEN" or not str(data.get("url", "")).startswith("https://"):
         return None
     name = str(data.get("baseRefName") or "")
@@ -989,7 +1007,7 @@ def other_pr(repo: Path, url: str) -> dict:
     result = subprocess.run(["gh", "pr", "view", url, "--json", "number,title,state,url,headRefName,headRefOid,baseRefName,baseRefOid"],
                             cwd=repo, capture_output=True, text=True, timeout=30, check=False, stdin=subprocess.DEVNULL)
     if result.returncode:
-        raise RuntimeError((result.stderr or result.stdout).strip()[-300:] or "gh pr view failed")
+        raise GitHubError(lookup_problem(result.returncode, result.stderr) or lookup_problem(1))
     data = json.loads(result.stdout)
     if data.get("state") != "OPEN":
         raise RuntimeError(f"#{data.get('number')} is {str(data.get('state', '')).lower()}")
@@ -1029,6 +1047,9 @@ def select_pr(url: str | None) -> dict | None:
         view = None
     with VIEW_LOCK:
         Handler.view = view
+        Handler.pr_problem = None
+        if not view:
+            Handler.pr_retry.set()
         if Handler.feedback:
             Handler.feedback.answer = Handler.answer + (
                 f" These notes are on pull request #{view['number']} (branch {view['branch']}), which is not checked out in "
@@ -1036,6 +1057,8 @@ def select_pr(url: str | None) -> dict | None:
     if view:
         try:
             import_github_reviews(Handler.notes, current_model(), fetch_github_reviews(view["url"]), view["url"])
+        except GitHubError as exc:
+            Handler.pr_problem = exc.problem
         except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
             print(f"could not pull reviews: {exc}", file=sys.stderr, flush=True)
     return view
@@ -1046,29 +1069,37 @@ def follow_pr(notes: Notes, repo: Path, interval: float) -> None:
     line comments land on their lines, and keep bringing its new review comments in. While another of the
     terminal's pull requests is shown, keep that one current instead."""
     while True:
+        Handler.pr_checking = True
+        Handler.pr_retry.clear()
         view = Handler.view
-        if view:
-            try:
-                fresh = other_pr(repo, view["url"])
+        problem = None
+        try:
+            if view:
+                pr = other_pr(repo, view["url"])
                 with VIEW_LOCK:
-                    if Handler.view and Handler.view["url"] == fresh["url"]:
-                        Handler.view = fresh
-                import_github_reviews(notes, current_model(), fetch_github_reviews(fresh["url"]), fresh["url"])
-            except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
-                print(f"could not refresh #{view['number']}: {exc}", file=sys.stderr, flush=True)
-        else:
-            pr = branch_pr(repo)
-            if pr:
-                known = notes.pr() or {}
-                if (known.get("url"), known.get("title")) != (pr["url"], pr["title"]):
-                    notes.set_pr(pr["url"], pr["title"])
-                Handler.base = pr["base"] or Handler.base
-                Handler.base_name = pr["base_name"]
-                try:
-                    import_github_reviews(notes, current_model(), fetch_github_reviews(pr["url"]), pr["url"])
-                except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
-                    print(f"could not pull reviews: {exc}", file=sys.stderr, flush=True)
-        time.sleep(interval)
+                    if Handler.view is view:
+                        Handler.view = view = pr
+            else:
+                pr = branch_pr(repo)
+                if pr:
+                    known = notes.pr() or {}
+                    if (known.get("url"), known.get("title")) != (pr["url"], pr["title"]):
+                        notes.set_pr(pr["url"], pr["title"])
+                    Handler.base = pr["base"] or Handler.base
+                    Handler.base_name = pr["base_name"]
+            if pr and Handler.view is view:
+                import_github_reviews(notes, current_model(), fetch_github_reviews(pr["url"]), pr["url"])
+        except GitHubError as exc:
+            problem = exc.problem
+        except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+            problem = lookup_problem(None if isinstance(exc, FileNotFoundError) else 1)
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"could not refresh review: {exc}", file=sys.stderr, flush=True)
+        with VIEW_LOCK:
+            if Handler.view is view:
+                Handler.pr_problem = problem
+            Handler.pr_checking = False
+        Handler.pr_retry.wait(interval)
 
 
 def github_text(body: str | None) -> str:
@@ -1249,6 +1280,23 @@ body:not(.tab-notes) .noteshead .tlink{padding:0 7px}body:not(.tab-notes) .notes
 #stats{flex:none}
 #stats{font:11px var(--mono)}
 /* The branch gives way first; the PR and its comments stay whole. */
+#gh-warning{margin:7px 8px 0;border:1px solid #d9a34c38;border-radius:8px;background:#d9a34c0d;color:#edbd70;font-size:12px}
+#gh-warning .row{display:flex;align-items:center;gap:6px;padding:6px 7px 6px 10px}
+#gh-warning button{display:inline-flex;align-items:center;gap:6px;border:0;background:none;color:inherit;font:inherit;font-weight:500;cursor:pointer;text-align:left;padding:0}
+#gh-warning svg{flex:none;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.65;stroke-linecap:round;stroke-linejoin:round}
+#gh-warning #gh-reason{flex:1;min-height:24px;line-height:1.35;overflow-wrap:anywhere;min-width:0}
+#gh-reason:hover{filter:brightness(1.15)}
+#gh-reason .chevron{width:11px;opacity:.8}
+#gh-reason[aria-expanded=true] .chevron{transform:rotate(180deg)}
+#gh-warning #gh-retry{flex:none;font-size:11px;padding:4px 8px;background:#d9a34c12;border:1px solid #d9a34c40;border-radius:5px}
+#gh-retry svg,#gh-copy svg{width:12px;height:12px}
+#gh-warning #gh-retry:hover{background:#d9a34c22}
+#gh-warning button:disabled{opacity:.7;cursor:wait}
+#gh-help{padding:0 12px 10px 30px;color:var(--fg-2);line-height:1.6;overflow-wrap:anywhere}
+#gh-help code{font:11px var(--mono);color:var(--fg);background:#ffffff0c;padding:1px 4px;border-radius:3px;white-space:nowrap}
+#gh-warning #gh-copy{display:flex;margin-top:8px;color:#edbd70;font-size:11.5px}
+#gh-copy:hover span{text-decoration:underline;text-underline-offset:3px}
+@media(max-width:340px){#gh-help{padding-left:10px}#gh-retry svg{display:none}}
 #prstate{display:flex;align-items:center;gap:7px;flex:1 1 auto;min-width:0}
 #prstate .prlink{display:flex;align-items:baseline;gap:6px;min-width:0;color:var(--fg);text-decoration:none}#prstate .prlink:hover .prtitle{text-decoration:underline;text-underline-offset:2px}
 #prstate .prtitle{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:500;color:var(--fg)}#prstate .prnum{flex:none;color:var(--fg-muted);font-variant-numeric:tabular-nums}
@@ -1533,6 +1581,19 @@ tr.composer-row td{background:var(--bg)!important;padding:8px 12px 10px 46px;whi
 <div id="top">
   <span id="prstate"></span>
   <button class="btn small" id="openpr" hidden title="Approve this change and ask the agent to commit, push and open a draft PR. The agent writes the title and body for you to review here first. Shift-click for ready-for-review.">Approve &amp; open PR</button>
+</div>
+<div id="gh-warning" hidden>
+  <div class="row">
+    <button id="gh-reason" aria-expanded="false" aria-controls="gh-help">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M7 2.5a1.15 1.15 0 0 1 2 0l5.5 10A1 1 0 0 1 13.6 14H2.4a1 1 0 0 1-.9-1.5Z M8 6v3m0 2.4v.1"/></svg>
+      <span></span><svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2.5 4.5 3.5 3.5 3.5-3.5"/></svg>
+    </button>
+    <button id="gh-retry"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 8a6 6 0 1 1-1.7-4.2L14 5.5M14 2v3.5h-3.5"/></svg><span>Retry</span></button>
+  </div>
+  <div id="gh-help" hidden>
+    <div id="gh-detail"></div>
+    <button id="gh-copy"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="5.5" y="5.5" width="9" height="9" rx="2"/><path d="M10.5 3V2.5a1 1 0 0 0-1-1h-6a2 2 0 0 0-2 2v6a1 1 0 0 0 1 1H3"/></svg><span>Copy login command</span></button>
+  </div>
 </div>
 <div id="tabs" role="tablist" aria-label="Review">
   <button role="tab" id="tab-changes" aria-selected="true">Changes <span class="n" id="nfiles"></span></button>
@@ -2072,12 +2133,39 @@ document.addEventListener('mouseover',e=>{const b=e.target.closest('[data-tip]')
  const h=hoverTip.offsetHeight;hoverTip.style.left=Math.max(6,Math.min(r.right-w,innerWidth-w-6))+'px';hoverTip.style.top=(r.bottom+6+h<innerHeight?r.bottom+6:Math.max(4,r.top-h-6))+'px';});
 document.addEventListener('mouseout',e=>{const b=e.target.closest('[data-tip]');if(b&&!b.contains(e.relatedTarget))hoverTip.hidden=true;});
 document.addEventListener('click',e=>{if(e.target.closest('[data-tip]'))hoverTip.hidden=true;},true);
+const ghWarning=$('#gh-warning'),ghReason=$('#gh-reason'),ghHelp=$('#gh-help'),ghRetry=$('#gh-retry'),ghCopy=$('#gh-copy');
+ghReason.onclick=()=>{ghHelp.hidden=!ghHelp.hidden;ghReason.setAttribute('aria-expanded',String(!ghHelp.hidden));};
+ghCopy.onclick=async()=>{
+ try{await navigator.clipboard.writeText('gh auth login');ghCopy.querySelector('span').textContent='Copied';}
+ catch{ghCopy.querySelector('span').textContent='gh auth login';}
+};
+ghRetry.onclick=async()=>{
+ ghRetry.disabled=true;ghRetry.querySelector('span').textContent='Checking…';
+ try{const r=await fetch('./retry-pr',{method:'POST'});if(!r.ok)throw Error();await refresh(false);}
+ catch{ghRetry.disabled=false;ghRetry.querySelector('span').textContent='Retry';}
+};
+let prCreationBlocked=false;
+function renderProblem(problem,checking){
+ prCreationBlocked=problem?.kind==='auth'||problem?.kind==='missing';
+ ghWarning.hidden=!problem;
+ if(!problem){ghHelp.hidden=true;ghReason.setAttribute('aria-expanded','false');ghCopy.querySelector('span').textContent='Copy login command';return;}
+ ghReason.querySelector('span').textContent=problem.title;
+ const detail=$('#gh-detail');
+ if(detail.textContent!==problem.detail){
+  detail.innerHTML=esc(problem.detail).replace(/gh auth status|GITHUB_TOKEN|GH_TOKEN/g,match=>'<code>'+match+'</code>');
+ }
+ ghCopy.hidden=problem.kind!=='auth';ghRetry.disabled=checking;ghRetry.querySelector('span').textContent=checking?'Checking…':'Retry';
+}
 function renderPr(req,branchPr,draft){const el=$('#prstate');if(!el)return;prState={req,pr:branchPr,draft};renderPrDraft();
  const pr=prView||branchPr,choices=prChoices();
- $('#openpr').hidden=!!(pr&&pr.url)||!!(req&&req.n);
+ const hasPr=!!pr?.url,requested=!!req?.n;
+ $('#openpr').hidden=hasPr||requested||prCreationBlocked;
+ const hideRow=prCreationBlocked&&!hasPr&&!requested&&!choices.length;
+ $('#top').hidden=hideRow;
+ document.documentElement.style.setProperty('--prrow',hideRow?'0px':'');
  const gh=notes.filter(a=>a.gh_id),seen=ghSeen(),fresh=gh.filter(a=>!seen.has(a.gh_id));
  const tone=prTone(pr&&pr.url);
- const key=JSON.stringify([req,pr,draft&&draft.rev,gh.length,fresh.length,choices.map(c=>c.url+':'+c.comments),tone]);if(el.dataset.key===key)return;el.dataset.key=key;
+ const key=JSON.stringify([ghWarning.hidden,req,pr,draft&&draft.rev,gh.length,fresh.length,choices.map(c=>c.url+':'+c.comments),tone]);if(el.dataset.key===key)return;el.dataset.key=key;
  const place=html=>{el.innerHTML=html;};
  const pick=choices.length>(branchPr&&branchPr.url?1:0)?`<button class="prpick" id="prpick" aria-haspopup="menu" aria-expanded="false" title="Switch to another of this terminal's pull requests" aria-label="Switch pull request"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>`:'';
  if(pr&&pr.url){const m=/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(pr.url)||[];
@@ -2095,7 +2183,7 @@ function renderPr(req,branchPr,draft){const el=$('#prstate');if(!el)return;prSta
  if(req&&req.n&&req.stage==='open'){place(`<span class="pending">Description rev ${req.rev} approved · waiting for the agent to open the PR…</span>`);return;}
  if(req&&req.n&&draft){place(`<button class="ready">PR description rev ${draft.rev} is ready to review</button>`);el.querySelector('.ready').onclick=()=>{setTab('changes');$('#prdraft').scrollIntoView({behavior:'smooth',block:'start'});};return;}
  if(req&&req.n){place(`<span class="pending">Approved · waiting for the agent to draft the PR description…</span>`);return;}
- place('<span class="pending">No pull request yet</span>'+pick);$('#prpick')?.addEventListener('click',openPrMenu);}
+ place((ghWarning.hidden?'<span class="pending">No pull request yet</span>':'')+pick);$('#prpick')?.addEventListener('click',openPrMenu);}
 let reviewersRunning={},reviewerState={};
 const opinionMenu=$('#opinion-menu');
 function openOpinion(show){opinionMenu.hidden=!show;$('#codex').setAttribute('aria-expanded',String(show));if(show)opinionMenu.querySelector('button:not(:disabled)')?.focus();}
@@ -2133,7 +2221,7 @@ function renderReviewer(all){if(!all)return;reviewerState=all;renderOpinionMenu(
 async function refresh(force){
  let d;try{d=await (await fetch('./state')).json();}catch(e){return;}
  prView=d.view||null;repoSlugs=d.repos||[];
- renderReviewer(d.reviewers);renderPr(d.pr_request,d.pr,d.pr_draft);
+ renderProblem(d.pr_problem,d.pr_checking);renderReviewer(d.reviewers);renderPr(d.pr_request,d.pr,d.pr_draft);
  const changed=d.digest!==digest;const notesKey=JSON.stringify([d.annotations,d.round_replies,d.submission,d.pr_request,d.pr,d.pr_draft]);const notesChanged=notesKey!==lastNotesKey;lastNotesKey=notesKey;notes=d.annotations;force=force||notesChanged;
  if(changed||force){if(changed){const m=await (await fetch('./diff')).json();model=m;digest=d.digest;hlCache={};rawCache={};expandState={};await render();if(digest!==null&&changed&&model)toast('diff reloaded');}
   else if(model){model.submission=d.submission;model.round_replies=d.round_replies;decorateThreads();}
@@ -2160,6 +2248,9 @@ addEventListener('resize',()=>decoratePins());
 
 
 class Handler(BaseHTTPRequestHandler):
+    pr_retry = threading.Event()
+    pr_problem = None
+    pr_checking = False
     base_name: str | None = None
     repo: Path
     base: str
@@ -2232,6 +2323,8 @@ class Handler(BaseHTTPRequestHandler):
                 "submission": self.notes.submission(),
                 "round_replies": self.notes.round_replies(),
                 "reviewers": {key: r.status() for key, r in REVIEWERS.items()},
+                "pr_problem": self.pr_problem,
+                "pr_checking": self.pr_checking or self.pr_retry.is_set(),
                 "pr_request": self.notes.pr_request(),
                 "pr": self.notes.pr(),
                 "pr_draft": self.notes.pr_draft(),
@@ -2301,6 +2394,10 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(502, json.dumps({"error": str(exc)}).encode())
                 return
             self._send(200, json.dumps(counts).encode())
+            return
+        elif path == "/retry-pr":
+            Handler.pr_retry.set()
+            self._send(202, b"{}")
             return
         elif path == "/pr-select":
             url = data.get("url")
