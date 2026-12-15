@@ -48,7 +48,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  assert.equal(await page.locator('#inbox-select-options').isHidden(),true);
  // The select box picks everything, then lets go.
  await page.locator('#inbox-select-all').click();await page.locator('#inbox-select-all').click();
- assert.deepEqual(await state(),{all:'true',boxes:5,picked:['Triage failed','Summarize the fixture','Nightly build · succeeded','Docs drift','Retry fix reviewed'],count:'All 5 in Open',search:false});
+ assert.deepEqual(await state(),{all:'true',boxes:5,picked:['Summarize the fixture','Nightly build · succeeded','Docs drift','Retry fix reviewed','Triage failed'],count:'All 5 in Open',search:false});
  await page.locator('#inbox-picked-dismiss').click();
  assert.equal(await page.locator('.inbox-dismiss-dialog .inbox-dismiss-scope').innerText(),'5 selected items in Open.');
  assert.equal(await page.locator('.inbox-dismiss-confirm').innerText(),'Dismiss 5');

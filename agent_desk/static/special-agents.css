@@ -190,3 +190,6 @@
 .inbox-item:hover .inbox-pick[aria-checked=true],#inbox-list .inbox-pick[aria-checked=true]{border-color:#3a79c9}
 .inbox-item.picked .inbox-row{background:#3987e512}
 .inbox-item.picked .inbox-row[aria-pressed=true]{background:#3987e51c}
+/* Each row's age on its first line (hover it for the date and time). */
+.inbox-row-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
+.inbox-when{flex:none;font-size:11px;color:#8a919d;font-variant-numeric:tabular-nums;white-space:nowrap}

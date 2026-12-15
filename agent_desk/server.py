@@ -660,6 +660,8 @@ class Handler(SimpleHTTPRequestHandler):
                 for agent in managed:
                     agent.update(folder_context(agent['cwd']))
                     agent['pull_request'] = PULL_REQUESTS.status(agent['repo'], agent['id'])
+                    if agent['exit_code'] is None and (problem := PULL_REQUESTS.problem(agent['repo'])):
+                        agent['pull_request_problem'] = problem
                     if hidden_prs := PULL_REQUESTS.hidden_urls(agent['id']):
                         agent['pull_requests_hidden'] = hidden_prs
                     if agent['id'] in PROTECTED_PANES:
