@@ -114,8 +114,9 @@ async function main() {
   first.kill('SIGKILL');await until(() => first.exitCode != null || first.signalCode, 'App did not exit', 20000);
   const third = launch();await ready(third);
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('echo "after-reopen"\r').toString('base64')});
-  await until(async () => (await read()).includes('\nafter-reopen'), 'Terminal did not survive reopening the app', 20000);
   assert.equal((await backend.status()).pid, pid, 'The same backend serves the relaunched app');
+  await until(async () => (await read()).includes('\nafter-reopen'), 'Terminal did not survive relaunching the app', 20000)
+    .catch(async error => {throw Error(error.message + ': ' + await why());});
   console.log('PASS: after the app is killed, relaunching reattaches to the same backend and terminal.');
   await api('/api/terminals/stop', {id: terminal.id});
   await backend.shutdown();
