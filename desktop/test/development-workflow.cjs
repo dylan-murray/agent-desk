@@ -42,6 +42,9 @@ async function stubDialogs(app, answer) {
 }
 
 // Annotating the desk is for developing it in a browser; the desktop app, Dev included, leaves it out.
+const closeMain = app => app.evaluate(({BrowserWindow}) => {
+  BrowserWindow.getAllWindows().find(win => win.webContents.getURL().startsWith('agent-desk://app/')).close();
+});
 async function noAnnotationTool() {
   const {app} = await launch('annotations');
   const page = await app.firstWindow();await connected(page);
@@ -49,7 +52,9 @@ async function noAnnotationTool() {
   assert.equal(await page.evaluate(() => AGENT_DESK_CONFIG.annotations), false, 'the desktop backend does not offer the annotation tool');
   await new Promise(resolve => setTimeout(resolve, 1000));
   assert.equal(await page.locator('annotate-anything').count(), 0, 'no annotation tool in the desktop app');
-  await stubDialogs(app, 1);await menu(app, 'Quit Agent Desk');
+  await stubDialogs(app, 1);
+  if (process.platform === 'linux') await closeMain(app);
+  else await menu(app, 'Quit Agent Desk');
   assert.ok(await exited(app, 30000), 'Stop Work and Quit exits');
   console.log('PASS: Agent Desk Dev runs its development tools without the browser-only annotation tool.');
 }
@@ -117,6 +122,20 @@ async function restartAndPopout() {
   await expectOutput('31 97');
   console.log('PASS: Restart Backend and post-edit crash recovery keep the terminal, document and refuse an orphaning Quit.');
 
+  if (process.platform === 'linux') {
+    await stubDialogs(app, 0);
+    await closeMain(app);
+    await until(async () => app.evaluate(() => global.fixtureDialogs.length === 1), 'Missing close confirmation');
+    const options = await app.evaluate(() => global.fixtureDialogs[0]);
+    assert.deepEqual(options.buttons, ['Cancel', 'Stop Work and Quit']);
+    assert.equal(options.defaultId, 0);
+    assert.equal(options.cancelId, 0);
+    assert.ok(await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].isVisible()));
+    await command('echo "cancelled-$marker"');
+    await expectOutput('cancelled-café');
+    await page.screenshot({path: path.join(evidence, 'linux-terminal.png')});
+  }
+
   // Tool pop-out: its own window, its own origin, no desk authority.
   const tool = await page.evaluate(id => terminalRequest('/api/tools/launch', {skill: 'fixture', agent_id: id}), terminal.id);
   await page.evaluate(async tool => {await refreshSkillUIs();openToolOnDesk(tool);}, tool);
@@ -154,7 +173,9 @@ async function restartAndPopout() {
   assert.match(refused, /no longer running/);
   await page.screenshot({path: path.join(evidence, 'agent-desk-dev-tool-docked.png')});
   console.log('PASS: tool pop-out opens its own origin without desk bridge, IPC, windows or navigation; reload/close/refocus work.');
-  await stubDialogs(app, 1);await menu(app, 'Quit Agent Desk');
+  await stubDialogs(app, 1);
+  if (process.platform === 'linux') await closeMain(app);
+  else await menu(app, 'Quit Agent Desk');
   assert.ok(await exited(app, 30000), 'Stop Work and Quit exits');
   assert.deepEqual(managedProcesses(profile), [], 'Stop Work and Quit stopped the reattached supervisor and tool');
 }

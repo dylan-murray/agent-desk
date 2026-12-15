@@ -8,7 +8,7 @@ try{
   execFileSync('/usr/bin/hdiutil',['attach','-readonly','-nobrowse','-mountpoint',mount,image],{stdio:'pipe'});mounted=true;
   const bundle=path.join(mount,'Agent Desk.app');
   execFileSync('/usr/bin/codesign',['--verify','--deep','--strict',bundle],{stdio:'pipe'});
-  const result=spawnSync(process.execPath,[path.join(__dirname,'packaged.cjs'),bundle],{stdio:'inherit',timeout:90000});
+  const result=spawnSync(process.execPath,[path.join(__dirname,'packaged.cjs'),bundle],{stdio:'inherit',timeout:180000});
   if(result.status!==0)throw Error('Mounted app check failed');
   console.log('PASS: verified DMG, read-only mount, signed app relocation, bundled runtime and terminal checks.');
 }catch(error){console.error(error.message);process.exitCode=1;}

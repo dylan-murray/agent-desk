@@ -46,7 +46,13 @@ async function api(route,payload){const response=await backend.request({path:rou
   assert.equal(bundledVersion.stdout.trim(),info.version);
   console.log('Packaged About metadata:',display);
   child=spawn(executable,[],{env,stdio:['ignore',log,log]});
-  await until(async()=>{if(child.exitCode!=null||child.signalCode)throw Error('App exited with '+(child.signalCode||child.exitCode));try{backend.loadRecord();await backend.status();return true;}catch{return false;}});
+  // Cold startup from a mounted image includes reading and verifying the bundled runtimes.
+  await until(async()=>{
+    if(child.exitCode!=null||child.signalCode)throw Error('App exited with '+(child.signalCode||child.exitCode));
+    const failure=path.join(profile,'logs/startup-error.json');
+    if(fs.existsSync(failure))throw Error('Packaged startup failed: '+fs.readFileSync(failure,'utf8'));
+    try{backend.loadRecord();await backend.status();return true;}catch{return false;}
+  },process.argv[2]?90000:45000);
   assert.equal(backend.record.runtime,path.join(profile,'runtime/app'));
   for(const folder of ['data','browser','runtime','logs']) assert.ok(fs.statSync(path.join(profile,folder)).isDirectory());
   assert.ok(fs.existsSync(path.join(data,'desktop-profile.json')));

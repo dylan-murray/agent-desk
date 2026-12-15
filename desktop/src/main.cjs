@@ -107,7 +107,12 @@ async function boot() {
       contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true}});
   registerWindow(mainWindow, true);
   mainWindow.on('focus', () => retries.now());
-  mainWindow.on('close', event => {if (!quitting) {event.preventDefault();mainWindow.hide();}});
+  mainWindow.on('close', event => {
+    if (quitting) return;
+    event.preventDefault();
+    if (process.platform === 'linux') void requestQuit();
+    else mainWindow.hide();
+  });
   const saveBounds = () => {if (!mainWindow.isMinimized() && !mainWindow.isFullScreen()) atomicJSON(path.join(dataRoot, 'window.json'), mainWindow.getNormalBounds());};
   mainWindow.on('resize', saveBounds);mainWindow.on('move', saveBounds);
   screen.on('display-removed', () => mainWindow.setBounds(restoreBounds(mainWindow.getNormalBounds(), screen.getAllDisplays())));
@@ -381,10 +386,15 @@ async function requestQuit({update = false} = {}) {
     if (status?.active) {
       const activity = status.coordinators;
       const detail = `${status.sessions.length} local terminals, ${status.tools.length} tools, ${status.executions.length} jobs, ${status.schedules} enabled schedules. ${activity.planning} coordinators planning, ${activity.queued_turns} queued coordinator turns, ${activity.queued_deliveries} queued deliveries, ${activity.monitors} active PR monitors. Remote work and unrelated processes will remain running.`;
+      const linuxQuit = !update && process.platform === 'linux';
       const answer = update
         ? await dialog.showMessageBox(mainWindow, updateConfirmation(detail))
-        : await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Work is still running', detail, buttons: ['Keep Running', 'Stop Work and Quit', 'Cancel'], defaultId: 0, cancelId: 2});
-      if (!update && answer.response === 0) {mainWindow.hide();return;}
+        : await dialog.showMessageBox(mainWindow, {
+          type: 'question', message: 'Work is still running', detail,
+          buttons: linuxQuit ? ['Cancel', 'Stop Work and Quit'] : ['Keep Running', 'Stop Work and Quit', 'Cancel'],
+          defaultId: 0, cancelId: linuxQuit ? 0 : 2
+        });
+      if (!update && !linuxQuit && answer.response === 0) {mainWindow.hide();return;}
       if (answer.response !== (update ? 0 : 1)) return;
     }
     await finishShutdown(exit);

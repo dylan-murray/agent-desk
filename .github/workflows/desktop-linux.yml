@@ -63,10 +63,10 @@ jobs:
             # test then checks that the app still runs its bundled one with /usr/bin on PATH.
             for tool in node nodejs; do if command -v "$tool"; then echo "The package pulled in $tool"; exit 1; fi; done
             if command -v python3; then echo "System python3 came with:"; apt-cache rdepends --installed python3 | tail -n +3 | head -5; fi
-            apt-get install -y -qq xvfb xauth >/dev/null
+            apt-get install -y -qq xvfb xauth scrot >/dev/null
             useradd -m fixture
             node=/usr/lib/agent-desk/resources/runtime/node/bin/node
-            as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
+            as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_CAPTURE_XVFB=1 AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
             as_fixture
             printf "\n" >> /usr/lib/agent-desk/resources/build-info.json
             as_fixture --expect-refused

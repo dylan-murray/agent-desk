@@ -74,7 +74,9 @@ Agent Desk uses xterm's bracketed-paste support and adds no Enter, image labels 
 
 ## Closing, quitting, and recovery
 
-Closing the window hides it; agents and schedules keep running. Reopen it from the Dock. The app uses no extra menu bar icon; the standard Agent Desk menu provides diagnostics, recovery controls and Quit. Cmd+Q offers Keep Running, Stop Work and Quit, or Cancel while local terminals, tools, jobs, enabled schedules, coordinator planning, queued turns or deliveries, or active PR monitors exist. Idle saved coordinators alone do not trigger confirmation.
+On experimental Linux builds, closing the main window requests a full quit. With active work, **Cancel** keeps the window open and **Stop Work and Quit** shuts down managed work. An idle workspace closes without a prompt.
+
+On macOS, closing the window hides it; agents and schedules keep running. Reopen it from the Dock. The app uses no extra menu bar icon; the standard Agent Desk menu provides diagnostics, recovery controls and Quit. Cmd+Q offers Keep Running, Stop Work and Quit, or Cancel while local terminals, tools, jobs, enabled schedules, coordinator planning, queued turns or deliveries, or active PR monitors exist. Idle saved coordinators alone do not trigger confirmation.
 
 Stop Work and Quit blocks new launches and scheduling, waits for tool launches already underway, cancels local planner turns, stops managed workflow workers and their command children, stops managed terminals and tools, and drains the supervisor and backend. Processes get a short graceful-stop timeout, followed by forced cleanup of verified owners without another prompt. Success requires confirmed exit. It leaves unrelated and remote work running. After a confirmed shutdown, reopening enables launches and scheduling normally. An unconfirmed stop keeps the app open and records an incomplete shutdown; reopening preserves that pause until recovery. Same-build crash recovery reconnects to existing owners without replacing live terminals.
 
@@ -92,7 +94,7 @@ Release builds update themselves from this repository's GitHub Releases through 
 - **Settings → Updates** shows the version, when it last checked and any error, with **Check now**. When an update is ready it shows **Restart to update** and a **What's new** link to the release. For three days after an update it also says which version it came from.
 - **Agent Desk → Check for Updates…** does the same check from the menu and answers in dialogs.
 
-Restart Now and Restart to update use the same shutdown as Stop Work and Quit. If work is running, Agent Desk first asks **Stop Work and Update** or **Cancel**. It then stops terminals and tools, installs the new version and reopens; supported conversations resume when possible. Some sessions need a manual restart. Cancel is the default when work is running. With **Later**, the update installs the next time Agent Desk quits, and the app stays closed. Closing the window or choosing Keep Running does not install it.
+Restart Now and Restart to update use the same shutdown as Stop Work and Quit. If work is running, Agent Desk first asks **Stop Work and Update** or **Cancel**. It then stops terminals and tools, installs the new version and reopens; supported conversations resume when possible. Some sessions need a manual restart. Cancel is the default when work is running. With **Later**, the update installs the next time Agent Desk quits, and the app stays closed. On macOS, closing the window or choosing Keep Running does not install it.
 
 Development builds, local packages and source runs never check for updates; Settings calls them a development build. Users on 0.3.0 or earlier must install 0.4.0 manually from the DMG. Later releases arrive in the app. Squirrel replaces the app where it is, so it must be in a folder you can write to, such as `/Applications` for an administrator.
 
@@ -104,7 +106,7 @@ To replace the app by hand instead:
 2. Replace the installed app.
 3. Start it again. The launcher verifies and replaces the stable runtime after confirming the old managed work has exited. Saved application data is preserved.
 
-Closing the window or choosing Keep Running does not complete shutdown. If startup reports an old owner, finish shutdown in the previous app first. An incomplete shutdown remains paused and can be finished from the Agent Desk menu. Same-build backend crash recovery keeps its existing behavior. Source runs follow [Editing the source](#editing-the-source) instead.
+On macOS, closing the window or choosing Keep Running does not complete shutdown. If startup reports an old owner, finish shutdown in the previous app first. An incomplete shutdown remains paused and can be finished from the Agent Desk menu. Same-build backend crash recovery keeps its existing behavior. Source runs follow [Editing the source](#editing-the-source) instead.
 
 If the backend exits before it is ready, Quit and Finish Previous Shutdown close the app once no managed terminals, tools or workers remain. If they do remain, the app restarts the backend so Stop Work and Quit can stop them; if it cannot, the app stays open.
 
@@ -257,7 +259,7 @@ Runtime signature/integrity verification and staging run in a worker. Once verif
 
 Ordinary API requests preserve methods, query strings, application headers, byte bodies, HTTP statuses and streamed responses. The main process selects the Unix socket, supplies authentication, and refuses lifecycle API requests from renderers. Chromium frame/window metadata authorizes each request; embedded tools have separate origins and cannot obtain application authority. Cancelling a fetch or response reader closes its socket request. Uploads are framed with Content-Length for the existing Python server.
 
-After the initial workspace load, automatic or manual retries reconnect the existing document. Drafts and live terminals stay in place; disconnected mutations fail without being queued or replayed. Concurrent retries share one attempt. Closing hides the window; quitting during preparation prevents a later backend launch.
+After the initial workspace load, automatic or manual retries reconnect the existing document. Drafts and live terminals stay in place; disconnected mutations fail without being queued or replayed. Concurrent retries share one attempt. Quitting during preparation prevents a later backend launch.
 
 Traffic lights and the full-size logo share a 60px header aligned with the workspace toolbar. Native 14 × 16px button frames sit 14px from the left and 22px from the top, with a 20px gap before the logo. Empty header space drags the window; the logo returns to Sessions. Fullscreen centers the logo within the sidebar. Narrow windows keep the same control spacing on their own header row. Desktop pane selection, geometry and web-page names and addresses persist across app restarts; closing a web pane removes its saved page. Window position and normal bounds are clamped to available displays.
 

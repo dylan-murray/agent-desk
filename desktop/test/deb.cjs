@@ -102,6 +102,15 @@ async function main() {
     .catch(async error => {throw Error(error.message + ': ' + await why());});
   console.log('PASS: the installed app starts its bundled backend and runs a fictional shell with input and resize.');
 
+  // Capture only the disposable CI display, never a developer's desktop.
+  if (process.env.AGENT_DESK_CAPTURE_XVFB === '1') {
+    await until(() => {
+      try { return !!JSON.parse(fs.readFileSync(path.join(profile, 'logs/startup-times.json'), 'utf8')).workspaceReadyAt; }
+      catch { return false; }
+    }, 'Installed workspace did not render', 30000);
+    const shot = spawnSync('/usr/bin/scrot', ['--overwrite', path.join(evidence, 'ubuntu-installed.png')], {encoding: 'utf8'});
+    assert.equal(shot.status, 0, shot.stderr);
+  }
   // A second launch hands over to the first and exits.
   const second = launch();
   await until(() => second.exitCode != null, 'Second launch did not exit', 20000);
@@ -109,7 +118,6 @@ async function main() {
   const pid = backend.record.pid;
   assert.equal((await backend.status()).pid, pid);
   // If the app dies, its backend and terminals keep running and a relaunch reattaches.
-  // (Closing the window only hides it; quitting asks before stopping work.)
   first.kill('SIGKILL');await until(() => first.exitCode != null || first.signalCode, 'App did not exit', 20000);
   const third = launch();await ready(third);
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('echo "after-reopen"\r').toString('base64')});
