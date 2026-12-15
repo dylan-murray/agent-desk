@@ -3,7 +3,10 @@ const http = require('node:http'), fs = require('node:fs'), path = require('node
 const {applicationAuthority, applicationRoute, forward} = require('../../src/http.cjs');
 protocol.registerSchemesAsPrivileged(['agent-desk','agent-tool'].map(scheme=>({scheme,privileges:{standard:true,secure:true,supportFetchAPI:true,corsEnabled:true}})));
 app.setPath('userData', path.join(process.env.AGENT_DESK_TRANSPORT_FIXTURE, 'browser'));
-const socket = path.join(process.env.AGENT_DESK_TRANSPORT_FIXTURE, 'echo.sock');
+// Keep the browser-facing transport test independent of the Python PTY backend.
+const socket = process.platform === 'win32'
+  ? String.raw`\\.\pipe\ad-fixture-${require('node:crypto').randomUUID()}`
+  : path.join(process.env.AGENT_DESK_TRANSPORT_FIXTURE, 'echo.sock');
 const cancelled = new Set();
 const backend = {socket, record:{user_token:'main-process-secret'}};
 global.transportRequests = [];
