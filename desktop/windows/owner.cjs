@@ -8,7 +8,7 @@ function serve(pty) {
   const sessions = new Map();
   process.once('disconnect', async () => {
     const results = await Promise.allSettled([...sessions.values()].map(session => session.stop()));
-    process.exitCode = results.some(r => r.status === 'rejected') ? 1 : 0;
+    process.exit(results.some(r => r.status === 'rejected') ? 1 : 0);
   });
   async function handle({op, id, options, cursor, data, cols, rows}) {
     if (op === 'launch') {
