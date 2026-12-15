@@ -47,7 +47,10 @@ async function openShell(cwd) {
     if (!exit) shell.kill();
     await until(() => exit && !alive(shell.pid), 'PowerShell exit');
   }
-  try { await expect('fixture-ready'); }
+  try {
+    await expect('fixture-ready');
+    assert.ok(Number.isInteger(shell.pid) && shell.pid > 0 && alive(shell.pid), 'PowerShell started');
+  }
   catch (error) { await stop(); throw error; }
   return {shell, expect, stop};
 }
