@@ -10,8 +10,10 @@ const {releaseRepository} = require('./fixtures/release.cjs');
 function fixture(t, repository = 'fixture/agent-desk', tag = '0.2.0') {
   const {directory, root, push, git} = releaseRepository(t);
   const image = path.join(directory, 'Agent-Desk-arm64.dmg'), zip = path.join(directory, 'Agent-Desk-darwin-arm64.zip');
+  const intelImage = path.join(directory, 'Agent-Desk-x64.dmg'), intelZip = path.join(directory, 'Agent-Desk-darwin-x64.zip');
   const checksum = `${image}.sha256`, zipChecksum = `${zip}.sha256`;
-  for (const [file, bytes] of [[image, 'Fictional tested DMG'], [zip, 'Fictional tested update zip']]) {
+  for (const [file, bytes] of [[image, 'Fictional tested DMG'], [zip, 'Fictional tested update zip'],
+    [intelImage, 'Intel DMG'], [intelZip, 'Intel update zip']]) {
     fs.writeFileSync(file, bytes);
     fs.writeFileSync(`${file}.sha256`, `${createHash('sha256').update(bytes).digest('hex')}  ${path.basename(file)}\n`);
   }
@@ -56,7 +58,7 @@ function fixture(t, repository = 'fixture/agent-desk', tag = '0.2.0') {
       assert.equal(state.release.draft, true);
       assert.ok(args.includes('--clobber'));
       const files = args.slice(3, args.indexOf('--repo'));
-      assert.deepEqual(files, [image, checksum, zip, zipChecksum]);
+      assert.deepEqual(files, [image, checksum, zip, zipChecksum, intelImage, intelImage+'.sha256', intelZip, intelZip+'.sha256']);
       state.assets[image] = fs.readFileSync(image, 'utf8');
       // Simulate a process/network failure after only the DMG was attached.
       if (state.fail === operation) throw Error('Interrupted upload');
@@ -65,14 +67,14 @@ function fixture(t, repository = 'fixture/agent-desk', tag = '0.2.0') {
       if (state.fail === operation) throw Error('Interrupted publication');
       assert.ok(args.includes('--draft=false'));
       assert.ok(args.includes('--verify-tag'));
-      assert.equal(Object.keys(state.assets).length, 4);
+      assert.equal(Object.keys(state.assets).length, 8);
       state.release.draft = false;
     } else {
       assert.fail(`Unexpected gh operation: ${operation}`);
     }
     return '';
   }
-  return {directory, root, env, gh, state, image, checksum, zip, zipChecksum, tag, git, push};
+  return {directory, root, env, gh, state, image, checksum, zip, zipChecksum, intelImage, intelZip, tag, git, push};
 }
 
 test('0.4.0 release notes explain the one-time manual upgrade', t => {
@@ -124,7 +126,7 @@ test('an interrupted publish can be retried; published release assets are then l
 });
 
 test('mismatched DMG or update zip bytes or checksums stop publication before any GitHub calls', t => {
-  for (const target of ['image', 'checksum', 'zip', 'zipChecksum']) {
+  for (const target of ['image', 'checksum', 'zip', 'zipChecksum', 'intelImage', 'intelZip']) {
     const f = fixture(t);
     fs.appendFileSync(f[target], 'tampered');
     assert.throws(() => publishRelease(f), /checksum mismatch/);

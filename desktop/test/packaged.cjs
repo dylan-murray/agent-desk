@@ -8,7 +8,7 @@ const {aboutOptions}=require('../src/about.cjs');
 const base=fs.mkdtempSync('/private/tmp/ad-pkg-');
 const profile=profilePaths(base,{},true).root;
 const data=path.join(profile,'data');fs.mkdirSync(data,{recursive:true,mode:0o700});
-const bundle=path.resolve(process.argv[2] || path.join(__dirname,'../out/Agent Desk-darwin-arm64/Agent Desk.app'));
+const bundle=path.resolve(process.argv[2] || path.join(__dirname,`../out/Agent Desk-darwin-${process.arch}/Agent Desk.app`));
 const executable=path.join(bundle,'Contents/MacOS/Agent Desk');
 const env={...process.env,PATH:'/usr/bin:/bin:/usr/sbin:/sbin',AGENT_DESK_PROFILE_DIR:profile,AGENT_DESK_SOCKET_ROOT:path.join(base,'s')};
 for(const key of ['ELECTRON_RUN_AS_NODE','NODE_OPTIONS','NODE_PATH','PYTHONPATH','PYTHONHOME','AGENT_DESK_DESKTOP_TEST','AGENT_DESK_TEST_DATA_DIR','AGENT_DESK_DATA_DIR','AGENT_DESK_PYTHON','AGENT_DESK_NODE'])delete env[key];
@@ -23,6 +23,15 @@ async function until(fn,timeout=45000){const deadline=Date.now()+timeout;while(D
 async function api(route,payload){const response=await backend.request({path:route,method:payload?'POST':'GET',body:payload?JSON.stringify(payload):undefined,headers:{'Content-Type':'application/json'}});const value=JSON.parse(Buffer.from(response.body,'base64'));assert.equal(response.status,200,JSON.stringify(value));return value;}
 (async()=>{
   const resources=path.join(bundle,'Contents/Resources');
+  const runtime = path.join(resources, 'runtime');
+  const manifest = JSON.parse(fs.readFileSync(path.join(runtime, 'manifest.json'), 'utf8'));
+  assert.equal(manifest.platform, 'darwin');
+  assert.equal(manifest.arch, process.arch);
+  const cpu = process.arch === 'x64' ? 'x86_64' : 'arm64';
+  for (const binary of [executable, path.join(runtime,'python/bin/python3'), path.join(runtime,'node/bin/node')]) {
+    const check = spawnSync('/usr/bin/lipo', [binary, '-verify_arch', cpu], {encoding:'utf8'});
+    assert.equal(check.status, 0, binary + ' must support ' + cpu + ': ' + check.stderr);
+  }
   const info=JSON.parse(fs.readFileSync(path.join(resources,'build-info.json'),'utf8'));
   const display=aboutOptions(info);
   assert.equal(display.applicationVersion,info.version);

@@ -9,7 +9,7 @@
 
 <p align="center">
   <a href="https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg"><img src="docs/images/download-macos.svg" width="232" alt="Download Agent Desk for macOS"></a><br>
-  <sub>Apple Silicon · macOS 14 or later · <a href="https://github.com/dylan-murray/agent-desk/releases/latest">Release notes</a></sub>
+  <sub>Apple Silicon · macOS 14 or later · <a href="https://github.com/dylan-murray/agent-desk/releases/latest">All downloads</a></sub>
 </p>
 
 ---
@@ -20,7 +20,7 @@ A local-first workspace for running multiple coding agents in parallel. Real ter
 
 ## Get started on macOS
 
-1. **[Download Agent Desk](https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg)** and drag the app from the DMG into Applications.
+1. **[Download for Apple Silicon](https://github.com/dylan-murray/agent-desk/releases/latest/download/Agent-Desk-arm64.dmg)** or choose `Agent-Desk-x64.dmg` for Intel when available under [release assets](https://github.com/dylan-murray/agent-desk/releases/latest). Drag the app into Applications.
 2. **Connect your agents.** Install and sign in to the CLIs you use.
 3. **Open your first desk.** Choose **New → Terminal**, pick a project folder, and start an agent. Open a second terminal in another Git worktree to work on two branches at once.
 
