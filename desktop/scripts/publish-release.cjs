@@ -6,7 +6,9 @@ const {execFileSync} = require('node:child_process');
 const {releaseTag} = require('./version.cjs');
 
 // The DMG is for first installs; the zip is what installed apps download through update.electronjs.org.
-const assetNames = ['Agent-Desk-arm64.dmg', 'Agent-Desk-darwin-arm64.zip'];
+const assetNames = ['arm64', 'x64'].flatMap(arch => [
+  `Agent-Desk-${arch}.dmg`, `Agent-Desk-darwin-${arch}.zip`,
+]);
 
 function publishRelease({directory, root = path.resolve(__dirname, '../..'), env = process.env, gh = args => execFileSync('gh', args, {encoding: 'utf8', env})}) {
   const tag = releaseTag(root, env);
@@ -49,14 +51,14 @@ function publishRelease({directory, root = path.resolve(__dirname, '../..'), env
   }
   if (releases.length === 0) {
     gh(['release', 'create', tag, '--repo', repository, '--verify-tag', '--draft', '--title', tag, '--generate-notes',
-      '--notes', 'Agent Desk for Apple Silicon, macOS 14+. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.' +
+      '--notes', 'Agent Desk for macOS 14+. Download Agent-Desk-arm64.dmg for Apple Silicon or Agent-Desk-x64.dmg for Intel. Developer ID signed and notarized by Apple. Verify the download with the attached SHA-256 checksum.' +
         (tag === '0.4.0' ? '\n\n**Upgrading from 0.3.0 or earlier?** Download and install the DMG manually. Version 0.4.0 adds automatic updates for future releases.' : '')]);
   }
   // Replace every file on retry so a partial draft cannot publish a previous
   // build's asset with this build's checksum. Published assets are skipped.
   gh(['release', 'upload', tag, ...files, '--repo', repository, '--clobber']);
   gh(['release', 'edit', tag, '--repo', repository, '--verify-tag', '--draft=false']);
-  return `Published ${tag} with the tested DMG, update zip and SHA-256 checksums.`;
+  return `Published ${tag} with both tested DMGs, update zips and SHA-256 checksums.`;
 }
 
 if (require.main === module) {

@@ -19,7 +19,9 @@ function download(url, file, redirects = 0) {
   }).on('error', reject));
 }
 async function main() {
-  const lock = JSON.parse(fs.readFileSync(path.join(desktop, 'runtime-lock.json'), 'utf8'));
+  const target = process.platform + '-' + process.arch;
+  const lock = require('../runtime-lock.json')[target];
+  if (!lock) throw Error('No pinned desktop runtime for ' + target);
   fs.mkdirSync(build, {recursive: true});
   const staging = fs.mkdtempSync(path.join(build, 'runtime-stage-'));
   for (const name of ['python', 'node']) {
@@ -52,7 +54,7 @@ async function main() {
   // Source imports in the bundled backend use the same project version as wheels.
   fs.copyFileSync(path.join(root, 'pyproject.toml'), path.join(source, 'pyproject.toml'));
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(staging, 'LICENSE'));
-  const manifest = {version: 1, platform: 'darwin', arch: 'arm64', artifacts: lock, files: {}, links: {}};
+  const manifest = {version: 1, platform: process.platform, arch: process.arch, artifacts: lock, files: {}, links: {}};
   function walk(folder) {
     for (const entry of fs.readdirSync(folder, {withFileTypes: true})) {
       const file = path.join(folder, entry.name);
@@ -66,6 +68,6 @@ async function main() {
   // Build artifacts only; never touch an installed runtime or user state.
   if (fs.existsSync(destination)) fs.renameSync(destination, destination + '.previous-' + Date.now());
   fs.renameSync(staging, destination);
-  console.log('Staged verified arm64 Python, Node, and application assets.');
+  console.log('Staged verified ' + target + ' Python, Node, and application assets.');
 }
 main().catch(error => {console.error(error.message);process.exitCode = 1;});
