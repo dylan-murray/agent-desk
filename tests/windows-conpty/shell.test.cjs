@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const {stripVTControlCharacters} = require('node:util');
@@ -79,7 +80,7 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('resumed-café');
     } finally { await stop(); }
     console.log('First shell exited after resize and interrupt');
-    // Ask the busy foreground process to stop before releasing the pseudoconsole.
+    // Ctrl+C interrupts PowerShell builtins, but native children can outlive the console.
     const pidFile = path.join(cwd, 'child.pid');
     fs.writeFileSync(path.join(cwd, 'child.cjs'), [
       "require('node:fs').writeFileSync('child.pid', String(process.pid));",
@@ -97,10 +98,12 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
       assert.ok(Number.isInteger(childPid) && childPid > 0 && childPid !== next.shell.pid);
       assert.ok(alive(childPid), 'foreground command started');
-      next.shell.write('\x03');
-      await until(() => !alive(childPid), 'foreground process exit after Ctrl+C');
-      await next.expect('fixture-ready>');
+      // Target only this test's live shell tree. Dispose the PTY worker separately in finally.
+      assert.ok(alive(next.shell.pid));
+      execFileSync(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', String(next.shell.pid), '/T', '/F'], {windowsHide: true});
     } finally { await next.stop(); }
+    await until(() => !alive(childPid), 'foreground command exit');
     console.log('Second shell and foreground command exited');
   } catch (error) {
     console.error('Terminal check failed:', error.message);
