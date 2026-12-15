@@ -2,6 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
+const {execFileSync} = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const {stripVTControlCharacters} = require('node:util');
@@ -24,7 +25,7 @@ async function openShell(cwd) {
   const pty = require('node-pty');
   const shell = pty.spawn('pwsh.exe', ['-NoLogo', '-NoProfile', '-NoExit', '-File', 'start.ps1'], {
     cwd, cols: 120, rows: 30, useConpty: true,
-    env: {SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, USERPROFILE: cwd,
+    env: {FIXTURE_NODE: process.execPath, SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, USERPROFILE: cwd,
       TEMP: cwd, TMP: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, POWERSHELL_TELEMETRY_OPTOUT: '1'}
   });
   let output = '', exit;
@@ -41,7 +42,11 @@ async function openShell(cwd) {
     output = '';
   }
   async function stop() {
-    if (!exit) shell.kill();
+    // node-pty's console enumeration can race teardown. Stop this fixture's tree while its root is live.
+    if (!exit && alive(shell.pid)) {
+      execFileSync(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
+        ['/PID', String(shell.pid), '/T', '/F'], {windowsHide: true});
+    }
     await until(() => exit && !alive(shell.pid), 'PowerShell exit');
   }
   try { await expect('fixture-ready'); }
@@ -77,19 +82,20 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('resumed-café');
     } finally { await stop(); }
     // A foreground process must leave with its console, even when it is still busy.
-    fs.writeFileSync(path.join(cwd, 'child.ps1'), [
-      'Set-Content -LiteralPath child.pid -Value $PID',
-      'Write-Output "child-ready"',
-      'Start-Sleep 60'
-    ].join('\r\n'));
+    const pidFile = path.join(cwd, 'child.pid');
+    fs.writeFileSync(path.join(cwd, 'child.cjs'), [
+      "require('node:fs').writeFileSync('child.pid', String(process.pid));",
+      "console.log('child-ready');",
+      'setTimeout(() => {}, 60000);'
+    ].join('\n'));
     const next = await openShell(cwd);
     let childPid;
     try {
       next.shell.write('"fresh-$($null -eq $marker)"\r');
       await next.expect('fresh-True');
-      next.shell.write('pwsh.exe -NoProfile -File child.ps1\r');
+      next.shell.write('& $env:FIXTURE_NODE child.cjs\r');
       await next.expect('child-ready');
-      childPid = Number(fs.readFileSync(path.join(cwd, 'child.pid'), 'utf8').trim());
+      childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
       assert.ok(Number.isInteger(childPid) && childPid > 0 && childPid !== next.shell.pid);
       assert.ok(alive(childPid), 'foreground command started');
     } finally { await next.stop(); }
