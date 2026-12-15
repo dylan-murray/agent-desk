@@ -93,8 +93,7 @@ async function main() {
   const terminal = await api('/api/terminals/launch', {cwd: folder, argv: ['/bin/bash', '--noprofile', '--norc'], name: 'Fictional shell'});
   let cursor = 0, screen = '', last = null;
   const read = async () => {const out = last = await api('/api/terminals/output?id=' + encodeURIComponent(terminal.id) + '&cursor=' + cursor);cursor = out.cursor;screen += Buffer.from(out.data, 'base64').toString('utf8');return screen;};
-  const why = async () => JSON.stringify({launched: terminal, last: last && {...last, data: undefined}, screen: screen.slice(-400),
-    terminals: await api('/api/terminals').catch(error => String(error))});
+  const why = async () => JSON.stringify({launched: terminal, last: last && {...last, data: undefined}, screen: screen.slice(-400)});
   // Type only once the shell has drawn its prompt.
   await until(async () => (await read()).length > 0, 'Shell printed nothing', 20000).catch(async error => {throw Error(error.message + ': ' + await why());});
   await api('/api/terminals/resize', {id: terminal.id, cols: 101, rows: 33});
@@ -115,7 +114,7 @@ async function main() {
   const third = launch();await ready(third);
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('echo "after-reopen"\r').toString('base64')});
   assert.equal((await backend.status()).pid, pid, 'The same backend serves the relaunched app');
-  await until(async () => (await read()).includes('\nafter-reopen'), 'Terminal did not survive relaunching the app', 20000)
+  await until(async () => (await read()).includes('after-reopen\r\n'), 'Terminal did not survive relaunching the app', 20000)
     .catch(async error => {throw Error(error.message + ': ' + await why());});
   console.log('PASS: after the app is killed, relaunching reattaches to the same backend and terminal.');
   await api('/api/terminals/stop', {id: terminal.id});
