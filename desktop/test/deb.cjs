@@ -94,7 +94,7 @@ async function main() {
   let cursor = 0, screen = '';
   const read = async () => {const out = await api('/api/terminals/output?id=' + encodeURIComponent(terminal.id) + '&cursor=' + cursor);cursor = out.cursor;screen += Buffer.from(out.data, 'base64').toString('utf8');return screen;};
   await api('/api/terminals/resize', {id: terminal.id, cols: 101, rows: 33});
-  await api('/api/terminals/input', {id: terminal.id, data: 'printf "marker:%s:%s\\n" "$(pwd)" "$(stty size)"\r'});
+  await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('printf "marker:%s:%s\\n" "$(pwd)" "$(stty size)"\r').toString('base64')});
   await until(async () => (await read()).includes('marker:' + folder + ':33 101'), 'Shell did not answer with its folder and size: ' + JSON.stringify(screen.slice(-400)), 20000);
   console.log('PASS: the installed app starts its bundled backend and runs a fictional shell with input and resize.');
 
@@ -107,7 +107,7 @@ async function main() {
   // Closing the app keeps managed terminals; reopening reattaches.
   first.kill('SIGTERM');await until(() => first.exitCode != null || first.signalCode, 'App did not close', 20000);
   const third = launch();await ready(third);
-  await api('/api/terminals/input', {id: terminal.id, data: 'echo "after-reopen"\r'});
+  await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('echo "after-reopen"\r').toString('base64')});
   await until(async () => (await read()).includes('\nafter-reopen'), 'Terminal did not survive reopening the app', 20000);
   console.log('PASS: closing and reopening the app keeps the terminal.');
   await api('/api/terminals/stop', {id: terminal.id});
