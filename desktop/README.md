@@ -179,7 +179,20 @@ npm run make:linux
 
 On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps` and `git`. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Updates come from the package manager; the in-app updater is macOS-only.
 
-The **Linux desktop package** workflow builds the package and installs it in a clean `ubuntu:24.04` container with no Node or Python. It runs a fictional shell as an ordinary user under Xvfb, checks that a modified install refuses to start, and uninstalls. No Linux download is published yet. Before that, test a real desktop session (menu, clipboard, shortcuts, notifications), Wayland and a second distribution, and decide how updates and signing work.
+The **Linux desktop package** workflow builds the package and installs it in a clean `ubuntu:24.04` container. Desktop dependencies can install system Python, so the test checks that the backend uses the bundled interpreter. It runs a fictional shell as an ordinary user under Xvfb, checks that a modified install refuses to start, and uninstalls. No Linux download is published yet. Use the following checklist before publishing.
+
+#### Linux desktop verification
+
+Run these checks as an ordinary user in a disposable graphical VM with fictional work. Download the `agent-desk-linux-x64-deb` artifact from the intended CI run, extract it, and run `sha256sum -c SHA256SUMS` inside `dist/`. Record the commit, checksum, distribution, desktop environment and session type with each result. Run once on Ubuntu 24.04 under Wayland and once under X11. Repeat on a second supported distribution before claiming broader compatibility.
+
+- [ ] Install the package with the system package manager and launch from the application menu with no developer shell setup. Confirm a plain terminal opens without an AI CLI.
+- [ ] Open two shells in different folders, including a folder with spaces and Unicode. Resize, switch panes and check keyboard shortcuts. Copy Unicode text to another app and paste it back into the intended shell.
+- [ ] Trigger a preview notification with notifications allowed, then denied. Check focus and delivery for a fictional session while another window is active.
+- [ ] Test window close when idle and with a running shell. Record whether the app remains reachable and verify no running work is silently lost. Cancel a quit and check that the same shell still accepts input.
+- [ ] Launch again from the menu and verify there is only one workspace. Use Stop Work and Quit and confirm the managed processes exit.
+- [ ] Upgrade from the previous package when available. Verify settings survive and uninstall leaves no executable or launcher. Record the package signing and update channel before distribution.
+
+The Xvfb package test covers installation, terminal I/O, crash recovery, modified files and removal. Keep manual results separate from CI.
 
 ### Desktop CI and automatic GitHub releases
 
