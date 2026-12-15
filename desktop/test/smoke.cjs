@@ -28,12 +28,13 @@ let electron, manager, electronLog = '';
   console.log('Connected desktop workspace');
   const resizeDesk = async width => {
     await electron.evaluate(({BrowserWindow},w)=>BrowserWindow.getAllWindows()[0].setSize(w,702),width);
-    await page.waitForFunction(w=>innerWidth===w && innerHeight===702,width);
+    // macOS may constrain height to the available work area. Width drives the layout.
+    await page.waitForFunction(w=>innerWidth===w,width);
   };
   await resizeDesk(480);
   await page.locator('#empty-new-terminal').waitFor();
   const start = await page.locator("#empty-new-terminal").boundingBox();
-  assert.ok(start.y > 0 && start.y + start.height <= 702, "Start a terminal without scrolling");
+  assert.ok(start.y > 0 && start.y + start.height <= await page.evaluate(()=>innerHeight), "Start a terminal without scrolling");
   await page.locator('.sidebar .topbar').waitFor();
   await page.locator('#sidebar-sessions').waitFor({state:'hidden'});
   assert.equal(await page.getByRole('button',{name:/New terminal/i}).count(),1);
@@ -190,8 +191,7 @@ let electron, manager, electronLog = '';
   await checkHeader();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   await page.screenshot({path: path.join(evidence, 'agent-desk-desktop-narrow.png')});
-  await electron.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].setSize(480, 702));
-  await page.waitForFunction(()=>innerWidth===480 && innerHeight===702);
+  await resizeDesk(480);
   const nav = await page.locator('#header-nav').boundingBox();
   const search = await page.locator('#search').boundingBox();
   assert.ok(search.x + search.width <= nav.x && Math.abs(nav.y + nav.height/2 - search.y - search.height/2) < 4);
