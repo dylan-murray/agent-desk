@@ -2,7 +2,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {execFileSync} = require('node:child_process');
+const {Session} = require('../../desktop/windows/session.cjs');
 const os = require('node:os');
 const path = require('node:path');
 const {stripVTControlCharacters} = require('node:util');
@@ -23,11 +23,11 @@ function alive(pid) {
 
 async function openShell(cwd) {
   const pty = require('node-pty');
-  const shell = pty.spawn('pwsh.exe', ['-NoLogo', '-NoProfile', '-NoExit', '-File', 'start.ps1'], {
-    cwd, cols: 120, rows: 30, useConpty: true,
+  const session = new Session(pty, {executable: path.join(process.env.ProgramFiles, 'PowerShell', '7', 'pwsh.exe'), args: ['-NoLogo', '-NoProfile', '-NoExit', '-File', 'start.ps1'], cwd,
     env: {FIXTURE_NODE: process.execPath, SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, USERPROFILE: cwd,
       TEMP: cwd, TMP: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, POWERSHELL_TELEMETRY_OPTOUT: '1'}
   });
+  const shell = session.shell;
   let output = '', exit;
   shell.onData(chunk => { output += chunk; });
   shell.onExit(result => { exit = result; });
@@ -44,7 +44,7 @@ async function openShell(cwd) {
     output = plain.slice(plain.indexOf(text) + text.length);
   }
   async function stop() {
-    if (!exit) shell.kill();
+    await session.stop();
     await until(() => exit && !alive(shell.pid), 'PowerShell exit');
   }
   try {
@@ -52,7 +52,7 @@ async function openShell(cwd) {
     assert.ok(Number.isInteger(shell.pid) && shell.pid > 0 && alive(shell.pid), 'PowerShell started');
   }
   catch (error) { await stop(); throw error; }
-  return {shell, expect, stop};
+  return {shell, session, expect, stop};
 }
 
 test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch', {
@@ -65,7 +65,7 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       'Remove-Module PSReadLine -ErrorAction SilentlyContinue',
       'function global:prompt { "fixture-ready> " }'
     ].join('\r\n'));
-    const {shell, expect, stop} = await openShell(cwd);
+    const {shell, session, expect, stop} = await openShell(cwd);
     try {
       shell.write('Split-Path -Leaf $PWD.Path\r');
       await expect(path.basename(cwd));
@@ -83,7 +83,7 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       await expect('resumed-café');
       if (process.env.AGENT_DESK_EVIDENCE_DIR) {
         await expect('fixture-ready>');
-        await require('./renderer.cjs')(shell, process.env.AGENT_DESK_EVIDENCE_DIR);
+        await require('./renderer.cjs')(session, process.env.AGENT_DESK_EVIDENCE_DIR);
       }
     } finally { await stop(); }
     console.log('First shell exited after resize and interrupt');
@@ -105,10 +105,6 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
       assert.ok(Number.isInteger(childPid) && childPid > 0 && childPid !== next.shell.pid);
       assert.ok(alive(childPid), 'foreground command started');
-      // Target only this test's live shell tree. Dispose the PTY worker separately in finally.
-      assert.ok(alive(next.shell.pid));
-      execFileSync(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
-        ['/PID', String(next.shell.pid), '/T', '/F'], {windowsHide: true});
     } finally { await next.stop(); }
     await until(() => !alive(childPid), 'foreground command exit');
     console.log('Second shell and foreground command exited');

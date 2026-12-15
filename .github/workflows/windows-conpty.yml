@@ -3,6 +3,7 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'desktop/windows/**'
       - 'tests/windows-conpty/**'
       - '.github/workflows/windows-conpty.yml'
 permissions:

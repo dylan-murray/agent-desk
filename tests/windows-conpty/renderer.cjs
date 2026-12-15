@@ -11,11 +11,10 @@ const agent = {id, terminal_id: id, name: 'PowerShell', project: 'Windows termin
   cwd: 'C:/Fixture/Desk café', harness: 'shell', launch_profile: 'shell', source: 'terminal',
   status: 'idle', task: 'Interactive terminal', exit_code: null, events: [], updated: Date.now()/1000};
 
-module.exports = async function render(shell, evidence) {
+module.exports = async function render(session, evidence) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-conpty-ui-'));
   const errors = [];
-  let app, output = Buffer.alloc(0);
-  const sub = shell.onData(chunk => { output = Buffer.concat([output, Buffer.from(chunk)]); });
+  let app;
   try {
     app = await _electron.launch({executablePath: require('../../desktop/node_modules/electron'),
       args: [path.join(__dirname, 'window.cjs')], env: {...process.env, AGENT_DESK_PROFILE_DIR: profile}});
@@ -32,10 +31,11 @@ module.exports = async function render(shell, evidence) {
       }
       const body = request.postDataJSON() || {};
       if (p === '/api/terminals/output') {
-        const offset = Number(url.searchParams.get('cursor'));
-        return route.fulfill({json: {data: output.subarray(offset).toString('base64'), cursor: output.length, exit_code: null}});
+        assert.equal(url.searchParams.get('id'), id);
+        return route.fulfill({json: session.output(Number(url.searchParams.get('cursor')))});
       }
-      if (p === '/api/terminals/resize' && body.id === id) shell.resize(body.cols, body.rows);
+      if (p === '/api/terminals/input' && body.id === id) session.input(body.data);
+      if (p === '/api/terminals/resize' && body.id === id) session.resize(body.cols, body.rows);
       const data = {'/api/agents': {agents: [agent]}, '/api/terminal-auth': {token: 'fixture', cwd: agent.cwd},
         '/api/feedback': {notes: [], deleted: []}, '/api/skill-uis': {uis: []}, '/api/tool-launchers': {launchers: []},
         '/api/skills': {skills: []}, '/api/special-agents': {roles: [], runs: [], inbox: []}};
@@ -48,7 +48,9 @@ module.exports = async function render(shell, evidence) {
       await app.evaluate(({BrowserWindow}, width) => BrowserWindow.getAllWindows()[0].setContentSize(width, 800), width);
       await page.waitForFunction(width => innerWidth === width, width);
       const marker = 'PowerShell ready at ' + width;
-      shell.write('Clear-Host; "PowerShell ready at " + ' + width + '\r');
+      await page.evaluate(id => paneViews.get(id).term.focus(), id);
+      await page.keyboard.type('Clear-Host; "PowerShell ready at " + ' + width);
+      await page.keyboard.press('Enter');
       await page.waitForFunction(({id, marker}) => {
         const buffer = paneViews.get(id).term.buffer.active;
         for (let i = 0; i < buffer.length; i++) if (buffer.getLine(i)?.translateToString(true).includes(marker)) return true;
@@ -59,7 +61,6 @@ module.exports = async function render(shell, evidence) {
     }
     assert.deepEqual(errors, []);
   } finally {
-    sub.dispose();
     if (app) await app.close();
     fs.rmSync(profile, {recursive: true, force: true, maxRetries: 5});
   }
