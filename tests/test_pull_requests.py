@@ -149,8 +149,11 @@ class PullRequestPollTests(GhFixture):
         self.poll()
         self.assertEqual(self.prs.problem(self.repo)['kind'], 'auth')
         self.answer(pull_request())
-        with mock.patch.dict(os.environ, {'PATH': f'/usr/bin{os.pathsep}/bin'}):
+        # Hide gh alone, whatever the machine has installed (CI runners ship one in /usr/bin); git stays real.
+        which, before = pull_requests.shutil.which, len(self.calls())
+        with mock.patch.object(pull_requests.shutil, 'which', lambda name, *a, **k: None if name == 'gh' else which(name, *a, **k)):
             self.poll()
+        self.assertEqual(len(self.calls()), before, 'no gh call once gh is missing')
         self.assertEqual(self.prs.problem(self.repo)['kind'], 'missing')
         self.assertEqual(self.prs.snapshot(), {'events': []})
 
