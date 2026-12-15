@@ -2,7 +2,6 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-const {execFileSync} = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
 const {stripVTControlCharacters} = require('node:util');
@@ -24,7 +23,7 @@ function alive(pid) {
 async function openShell(cwd) {
   const pty = require('node-pty');
   const shell = pty.spawn('pwsh.exe', ['-NoLogo', '-NoProfile', '-NoExit', '-File', 'start.ps1'], {
-    cwd, cols: 120, rows: 30, useConpty: true,
+    cwd, cols: 120, rows: 30, useConpty: true, useConptyDll: true,
     env: {FIXTURE_NODE: process.execPath, SystemRoot: process.env.SystemRoot, PATH: process.env.PATH, USERPROFILE: cwd,
       TEMP: cwd, TMP: cwd, APPDATA: cwd, LOCALAPPDATA: cwd, POWERSHELL_TELEMETRY_OPTOUT: '1'}
   });
@@ -42,11 +41,8 @@ async function openShell(cwd) {
     output = '';
   }
   async function stop() {
-    // node-pty's console enumeration can race teardown. Stop this fixture's tree while its root is live.
-    if (!exit && alive(shell.pid)) {
-      execFileSync(path.join(process.env.SystemRoot, 'System32', 'taskkill.exe'),
-        ['/PID', String(shell.pid), '/T', '/F'], {windowsHide: true});
-    }
+    // The bundled ConPTY DLL closes the pseudoconsole without enumerating console clients.
+    if (!exit) shell.kill();
     await until(() => exit && !alive(shell.pid), 'PowerShell exit');
   }
   try { await expect('fixture-ready'); }
@@ -81,6 +77,7 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       shell.write('"resumed-$marker"\r');
       await expect('resumed-café');
     } finally { await stop(); }
+    console.log('First shell exited after resize and interrupt');
     // A foreground process must leave with its console, even when it is still busy.
     const pidFile = path.join(cwd, 'child.pid');
     fs.writeFileSync(path.join(cwd, 'child.cjs'), [
@@ -100,5 +97,6 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       assert.ok(alive(childPid), 'foreground command started');
     } finally { await next.stop(); }
     await until(() => !alive(childPid), 'foreground process exit');
+    console.log('Second shell and foreground command exited');
   } finally { fs.rmSync(cwd, {recursive: true, force: true, maxRetries: 5}); }
 });
