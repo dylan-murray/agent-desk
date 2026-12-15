@@ -38,7 +38,9 @@ async function openShell(cwd) {
       console.error(stripVTControlCharacters(output).slice(-500));
       throw error;
     });
-    output = '';
+    // Output and the next prompt can arrive together. Keep the unread suffix.
+    const plain = stripVTControlCharacters(output);
+    output = plain.slice(plain.indexOf(text) + text.length);
   }
   async function stop() {
     // The bundled ConPTY DLL closes the pseudoconsole without enumerating console clients.
@@ -82,7 +84,6 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
     const pidFile = path.join(cwd, 'child.pid');
     fs.writeFileSync(path.join(cwd, 'child.cjs'), [
       "require('node:fs').writeFileSync('child.pid', String(process.pid));",
-      "console.log('child-ready');",
       'setTimeout(() => {}, 60000);'
     ].join('\n'));
     const next = await openShell(cwd);
@@ -90,8 +91,10 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
     try {
       next.shell.write('"fresh-$($null -eq $marker)"\r');
       await next.expect('fresh-True');
+      await next.expect('fixture-ready>');
       next.shell.write('& $env:FIXTURE_NODE child.cjs\r');
-      await next.expect('child-ready');
+      // Verify readiness independently of the console's redraws and output buffering.
+      await until(() => fs.existsSync(pidFile) && fs.statSync(pidFile).size > 0, 'foreground PID file');
       childPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
       assert.ok(Number.isInteger(childPid) && childPid > 0 && childPid !== next.shell.pid);
       assert.ok(alive(childPid), 'foreground command started');
