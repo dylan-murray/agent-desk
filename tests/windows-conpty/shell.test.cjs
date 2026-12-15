@@ -76,10 +76,23 @@ test('ConPTY handles paths, input, resizing, interruption, cleanup and relaunch'
       shell.write('"resumed-$marker"\r');
       await expect('resumed-café');
     } finally { await stop(); }
+    // A foreground process must leave with its console, even when it is still busy.
+    fs.writeFileSync(path.join(cwd, 'child.ps1'), [
+      'Set-Content -LiteralPath child.pid -Value $PID',
+      'Write-Output "child-ready"',
+      'Start-Sleep 60'
+    ].join('\r\n'));
     const next = await openShell(cwd);
+    let childPid;
     try {
       next.shell.write('"fresh-$($null -eq $marker)"\r');
       await next.expect('fresh-True');
+      next.shell.write('pwsh.exe -NoProfile -File child.ps1\r');
+      await next.expect('child-ready');
+      childPid = Number(fs.readFileSync(path.join(cwd, 'child.pid'), 'utf8').trim());
+      assert.ok(Number.isInteger(childPid) && childPid > 0 && childPid !== next.shell.pid);
+      assert.ok(alive(childPid), 'foreground command started');
     } finally { await next.stop(); }
+    await until(() => !alive(childPid), 'foreground process exit');
   } finally { fs.rmSync(cwd, {recursive: true, force: true, maxRetries: 5}); }
 });
