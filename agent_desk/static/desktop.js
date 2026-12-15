@@ -72,6 +72,14 @@
     if (bridge.platform === 'darwin' && brand) {
       const header = document.createElement('div');header.className = 'desktop-sidebar-header';
       brand.before(header);header.append(brand);
+      const narrow = matchMedia('(max-width:760px)');
+      const bar = document.querySelector('.topbar');
+      const sessions = document.getElementById('sidebar-sessions');
+      const originalPosition = document.createComment("Desktop navigation");
+      bar.after(originalPosition);
+      const placeNavigation = () => (narrow.matches ? sessions : originalPosition).before(bar);
+      narrow.addEventListener('change', placeNavigation);
+      placeNavigation();
     }
     document.getElementById('app-fullscreen').hidden = false;
     document.getElementById('app-fullscreen').onclick = () => bridge.toggleFullscreen();
