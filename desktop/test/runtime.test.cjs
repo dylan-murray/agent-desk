@@ -2,7 +2,7 @@
 const test = require('node:test'), assert = require('node:assert/strict');
 const fs = require('node:fs'), path = require('node:path'), crypto = require('node:crypto');
 const {createProfile} = require('../src/profile.cjs');
-const {stageRuntime, requireStopped, runtime, managedProcesses} = require('../src/runtime.cjs');
+const {stageRuntime, requireStopped, runtime, managedProcesses, verifyInstallation} = require('../src/runtime.cjs');
 const {atomicJSON} = require('../src/backend.cjs');
 
 test('stable runtime replacement preserves data and legacy hashed runtimes and refuses a live owner', t => {
@@ -69,4 +69,42 @@ test('managed process discovery separates a live backend from surviving owners',
   const backend = started(['-m agent_desk.desktop_backend --workspace-id '+workspace]);
   await new Promise(resolve=>setTimeout(resolve,200));
   assert.deepEqual(managedProcesses(profile).sort((a,b)=>a.pid-b.pid),[{pid:supervisor.pid,backend:false},{pid:backend.pid,backend:true}].sort((a,b)=>a.pid-b.pid));
+});
+
+test('a Linux install is trusted only when root-protected and unchanged per dpkg', () => {
+  const app = '/usr/lib/agent-desk/resources/app.asar';
+  const folder = (overrides = {}) => file => ({uid:0, mode:0o40755, isSymbolicLink:() => false, ...(overrides[file] || {})});
+  const calls = [];
+  const dpkg = ({owner = 'agent-desk: ' + app + '\n', changed = ''} = {}) => (command, args) => {
+    calls.push([command, ...args]);
+    if (command.endsWith('dpkg-query')) {if (!owner) throw Error('not owned');return owner;}
+    if (changed) throw Object.assign(Error('changed'), {stdout:changed});
+    return '';
+  };
+  verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg()});
+  assert.deepEqual(calls, [['/usr/bin/dpkg-query', '--search', app], ['/usr/bin/dpkg', '--verify', 'agent-desk']]);
+  assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder({'/usr/lib/agent-desk':{uid:1000}}), exec:dpkg()}), /installed package.*\/usr\/lib\/agent-desk is not protected/);
+  assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder({'/usr/lib':{mode:0o40777}}), exec:dpkg()}), /not protected/);
+  assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder({[app]:{isSymbolicLink:() => true}}), exec:dpkg()}), /not protected/);
+  assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg({owner:''})}), /No installed package owns \/usr\/lib\/agent-desk/);
+  assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg({changed:'??5?????? /usr/lib/agent-desk/resources/app.asar\n'})}), /changed since installation/);
+  assert.throws(() => verifyInstallation(app, {platform:'win32', stat:folder(), exec:dpkg()}), /not supported on win32/);
+  const mac = [];
+  verifyInstallation('/Applications/Agent Desk.app/Contents/Resources/app.asar', {platform:'darwin', exec:(command, args) => mac.push([command, ...args])});
+  assert.deepEqual(mac, [['/usr/bin/codesign', '--verify', '--deep', '--strict', '/Applications/Agent Desk.app']]);
+});
+
+test('packaging restores runtime symlinks to their relative targets, refusing escapes', t => {
+  const {restoreRuntimeLinks} = require('../scripts/sign-app.cjs');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ad-links-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const runtime = path.join(root, 'runtime'), bin = path.join(runtime, 'python/bin');fs.mkdirSync(bin, {recursive:true});
+  fs.writeFileSync(path.join(bin, 'python3.13'), '');
+  // What the packager leaves behind: a link to the build machine's copy.
+  fs.symlinkSync('/build/desktop/.build/runtime/python/bin/python3.13', path.join(bin, 'python3'));
+  fs.writeFileSync(path.join(runtime, 'manifest.json'), JSON.stringify({files:{}, links:{'python/bin/python3':'python3.13'}}));
+  restoreRuntimeLinks(runtime);
+  assert.equal(fs.readlinkSync(path.join(bin, 'python3')), 'python3.13');
+  fs.writeFileSync(path.join(runtime, 'manifest.json'), JSON.stringify({files:{}, links:{'python/bin/python3':'../../../outside'}}));
+  assert.throws(() => restoreRuntimeLinks(runtime), /Unsafe packaged runtime symlink/);
 });

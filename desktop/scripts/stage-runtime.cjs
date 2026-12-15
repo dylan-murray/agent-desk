@@ -24,6 +24,8 @@ async function main() {
   if (!lock) throw Error('No pinned desktop runtime for ' + target);
   fs.mkdirSync(build, {recursive: true});
   const staging = fs.mkdtempSync(path.join(build, 'runtime-stage-'));
+  // mkdtemp makes the folder private; installed runtimes must be readable by every user (Linux packages are root-owned).
+  fs.chmodSync(staging, 0o755);
   for (const name of ['python', 'node']) {
     const artifact = lock[name];
     if (!/^[a-f0-9]{64}$/.test(artifact.sha256)) throw Error('Runtime checksum must be pinned');

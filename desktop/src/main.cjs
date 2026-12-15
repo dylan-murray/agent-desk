@@ -29,6 +29,7 @@ let paneFullscreen = false;
 let retryAllowed = true, quitRequested = false;
 let initialConfiguration = null;
 let updater = {check() {}, windowShown() {}, installReady() {}, enabled: false};
+const updatesSupported = process.platform === 'darwin';
 const authority = applicationAuthority(windows);
 const timings = {launchedAt: Date.now() - Math.round(process.uptime() * 1000)};
 function markTiming(key) {if (!timings[key]) {timings[key] = Date.now();atomicJSON(path.join(profile.logs, 'startup-times.json'), timings);}}
@@ -66,10 +67,13 @@ async function boot() {
     try {history = privateJSON(historyFile);} catch {}
     history = nextVersionHistory(history, buildInfo.version, new Date().toISOString());
     try {atomicJSON(historyFile, history);} catch {}
-    updater = createUpdater({autoUpdater: require('electron').autoUpdater, dialog, info: buildInfo, window: () => mainWindow, history,
-      install: () => requestQuit({update: true}), onChange: update => publish({update}),
-      log: message => atomicJSON(path.join(profile.logs, 'updates.json'), {at: new Date().toISOString(), message})});
-    state = {...state, update: updater.status()};
+    // Electron's updater serves macOS builds; Linux packages update through the package manager.
+    if (updatesSupported) {
+      updater = createUpdater({autoUpdater: require('electron').autoUpdater, dialog, info: buildInfo, window: () => mainWindow, history,
+        install: () => requestQuit({update: true}), onChange: update => publish({update}),
+        log: message => atomicJSON(path.join(profile.logs, 'updates.json'), {at: new Date().toISOString(), message})});
+      state = {...state, update: updater.status()};
+    }
   }
   const appSession = session.fromPartition('persist:agent-desk');
   appSession.setPermissionCheckHandler(() => false);
@@ -103,7 +107,12 @@ async function boot() {
       contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: false, webviewTag: false, webSecurity: true}});
   registerWindow(mainWindow, true);
   mainWindow.on('focus', () => retries.now());
-  mainWindow.on('close', event => {if (!quitting) {event.preventDefault();mainWindow.hide();}});
+  mainWindow.on('close', event => {
+    if (quitting) return;
+    event.preventDefault();
+    if (process.platform === 'linux') void requestQuit();
+    else mainWindow.hide();
+  });
   const saveBounds = () => {if (!mainWindow.isMinimized() && !mainWindow.isFullScreen()) atomicJSON(path.join(dataRoot, 'window.json'), mainWindow.getNormalBounds());};
   mainWindow.on('resize', saveBounds);mainWindow.on('move', saveBounds);
   screen.on('display-removed', () => mainWindow.setBounds(restoreBounds(mainWindow.getNormalBounds(), screen.getAllDisplays())));
@@ -142,7 +151,7 @@ async function boot() {
     shown.show();
   });
   const menu = Menu.buildFromTemplate([
-    {label: 'Agent Desk', submenu: [{role: 'about'}, ...app.isPackaged ? [{label: 'Check for Updates…', click: () => updater.check('menu')}] : [],
+    {label: 'Agent Desk', submenu: [{role: 'about'}, ...app.isPackaged && updatesSupported ? [{label: 'Check for Updates…', click: () => updater.check('menu')}] : [],
       {label: 'Show Agent Desk', click: show}, {type: 'separator'},
       {label: 'Retry Connection', click: () => void connect()},
       {label: 'Resume Scheduling and Launches', click: () => void resume()},
@@ -335,6 +344,8 @@ function connect() {
       retries.reset();
       return {connected: true};
     } catch (cause) {
+      // The window shows a short message; keep the cause for bug reports (message only, never the environment).
+      try {atomicJSON(path.join(profile.logs, 'startup-error.json'), {at: new Date().toISOString(), stage: state.stage, message: String(cause?.message || cause).slice(0, 2000)});} catch {}
       retryAllowed = !!backend && retryable(cause);
       const error = cause.userMessage || (state.stage === 'setup' || state.stage === 'preparing' ? 'Could not set up Agent Desk. Please try again.' : retryAllowed ? 'Could not connect to your workspace. Retrying automatically…' : 'Could not open your workspace. Please try again.');
       publish({connection: 'failed', error});return {connected: false, error};
@@ -375,10 +386,15 @@ async function requestQuit({update = false} = {}) {
     if (status?.active) {
       const activity = status.coordinators;
       const detail = `${status.sessions.length} local terminals, ${status.tools.length} tools, ${status.executions.length} jobs, ${status.schedules} enabled schedules. ${activity.planning} coordinators planning, ${activity.queued_turns} queued coordinator turns, ${activity.queued_deliveries} queued deliveries, ${activity.monitors} active PR monitors. Remote work and unrelated processes will remain running.`;
+      const linuxQuit = !update && process.platform === 'linux';
       const answer = update
         ? await dialog.showMessageBox(mainWindow, updateConfirmation(detail))
-        : await dialog.showMessageBox(mainWindow, {type: 'question', message: 'Work is still running', detail, buttons: ['Keep Running', 'Stop Work and Quit', 'Cancel'], defaultId: 0, cancelId: 2});
-      if (!update && answer.response === 0) {mainWindow.hide();return;}
+        : await dialog.showMessageBox(mainWindow, {
+          type: 'question', message: 'Work is still running', detail,
+          buttons: linuxQuit ? ['Cancel', 'Stop Work and Quit'] : ['Keep Running', 'Stop Work and Quit', 'Cancel'],
+          defaultId: 0, cancelId: linuxQuit ? 0 : 2
+        });
+      if (!update && !linuxQuit && answer.response === 0) {mainWindow.hide();return;}
       if (answer.response !== (update ? 0 : 1)) return;
     }
     await finishShutdown(exit);

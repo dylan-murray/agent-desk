@@ -9,6 +9,13 @@ const {spawn, execFile, execFileSync} = require('node:child_process');
 const {ORIGIN, MAX_BODY} = require('./security.cjs');
 const {openBootstrapLog} = require('./logs.cjs');
 const PROTOCOL = 1;
+// The user's login shell gives a desktop-launched app the PATH a terminal would have.
+// macOS keeps zsh, its default; Linux uses $SHELL when it is bash or zsh, else bash.
+function loginShell(env = process.env, platform = process.platform, exists = fs.existsSync) {
+  if (platform === 'darwin') return '/bin/zsh';
+  const shell = env.SHELL || '';
+  return path.isAbsolute(shell) && /\/(?:ba|z)sh$/.test(shell) && exists(shell) ? shell : '/bin/bash';
+}
 function privateDirectory(folder) {
   fs.mkdirSync(folder, {recursive: true, mode: 0o700});
   const info = fs.lstatSync(folder);
@@ -122,7 +129,7 @@ class Backend {
     }
     const env = cleanEnvironment(this.originalEnv);
     let shellPath = '';
-    try {shellPath = (await require('node:util').promisify(execFile)('/bin/zsh', ['-lic', 'command printf "\\036%s\\037" "$PATH"'], {env, timeout: 5000, maxBuffer: 1024 * 1024, encoding: 'utf8'})).stdout.match(/\x1e([^\x1f]*)\x1f/)?.[1] || '';} catch { /* bounded fallback */ }
+    try {shellPath = (await require('node:util').promisify(execFile)(loginShell(this.originalEnv), ['-lic', 'command printf "\\036%s\\037" "$PATH"'], {env, timeout: 5000, maxBuffer: 1024 * 1024, encoding: 'utf8'})).stdout.match(/\x1e([^\x1f]*)\x1f/)?.[1] || '';} catch { /* bounded fallback */ }
     if (cancelled()) throw Error('Startup cancelled');
     env.PATH = [path.dirname(this.node), path.dirname(this.python), shellPath || env.PATH || '/usr/bin:/bin', '/opt/homebrew/bin', path.join(os.homedir(), '.local/bin')].join(path.delimiter);
     env.PYTHONDONTWRITEBYTECODE = '1';
@@ -172,4 +179,4 @@ class Backend {
     return response;
   }
 }
-module.exports = {Backend, privateDirectory, privateJSON, atomicJSON, cleanEnvironment, PROTOCOL};
+module.exports = {Backend, privateDirectory, privateJSON, atomicJSON, cleanEnvironment, loginShell, PROTOCOL};

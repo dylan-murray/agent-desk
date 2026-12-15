@@ -25,6 +25,39 @@ function verifyRuntime(folder, manifest) {
   }
   walk(root);
 }
+// On macOS the manifest is a sealed resource of the signed .app. Linux has no
+// app signature: trust an install only where no other user can change it (root
+// owns it and every folder above it, none writable by group or others), and
+// only while dpkg finds its files exactly as the package installed them.
+// Electron's fs presents app.asar as a folder with invented ownership; original-fs reports the real file.
+function realLstat(file) {
+  let real = fs;
+  try {real = require('original-fs');} catch { /* plain Node: fs is already real */ }
+  return real.lstatSync(file);
+}
+function verifyInstallation(appPath, {platform = process.platform, exec = execFileSync, stat = realLstat} = {}) {
+  if (platform === 'darwin') {
+    exec('/usr/bin/codesign', ['--verify', '--deep', '--strict', appPath.split('/Contents/')[0]], {stdio: 'pipe', timeout: 30000});
+    return;
+  }
+  if (platform !== 'linux') throw Error('Packaged Agent Desk is not supported on ' + platform);
+  const install = path.dirname(path.dirname(appPath));
+  for (let folder = appPath; ; folder = path.dirname(folder)) {
+    const info = stat(folder);
+    if (info.isSymbolicLink() || info.uid !== 0 || info.mode & 0o022)
+      throw Error('Agent Desk must run from its installed package. Reinstall it with your package manager (' + folder + ' is not protected).');
+    if (folder === path.dirname(folder)) break;
+  }
+  let owner;
+  try {owner = exec('/usr/bin/dpkg-query', ['--search', appPath], {encoding: 'utf8', stdio: 'pipe', timeout: 30000});}
+  catch {throw Error('Agent Desk must run from its installed package. No installed package owns ' + install + '.');}
+  const name = owner.trim().split('\n')[0]?.split(':')[0]?.trim();
+  if (!/^[a-z0-9][a-z0-9+.-]+$/.test(name || '')) throw Error('Could not identify the Agent Desk package');
+  let changes;
+  try {changes = exec('/usr/bin/dpkg', ['--verify', name], {encoding: 'utf8', stdio: 'pipe', timeout: 60000});}
+  catch (error) {changes = String(error.stdout || '') || 'dpkg --verify failed';}
+  if (changes.trim()) throw Error('Installed Agent Desk files have changed since installation. Reinstall the ' + name + ' package.');
+}
 // Live managed processes for this profile: its backend, terminal supervisor,
 // tool servers and workflow workers. Zombies and stopped records do not count.
 function managedProcesses(profile) {
@@ -95,9 +128,9 @@ async function runtime(app, progress = () => {}) {
   }
   const bundled = path.join(app.resourcesPath || process.resourcesPath, 'runtime');
   const manifest = JSON.parse(fs.readFileSync(path.join(bundled, 'manifest.json'), 'utf8'));
-  // The source manifest is a sealed resource of the signed .app. Verify the app
-  // before trusting it, then compare every retained runtime to that manifest.
-  execFileSync('/usr/bin/codesign', ['--verify', '--deep', '--strict', app.getAppPath().split('/Contents/')[0]], {stdio: 'pipe', timeout: 30000});
+  // Verify the installed app before trusting its manifest, then compare every
+  // retained runtime to that manifest.
+  verifyInstallation(app.getAppPath());
   // Shell-only changes also require full shutdown, even when their backend
   // payload and release version are identical to the previous package.
   const identity = crypto.createHash('sha256').update(JSON.stringify(manifest)).update(require('original-fs').readFileSync(app.getAppPath())).digest('hex');
@@ -106,7 +139,7 @@ async function runtime(app, progress = () => {}) {
   atomicJSON(stamp, {identity});
   return {source: path.join(target, 'app'), python: path.join(target, 'python/bin/python3'), node: path.join(target, 'node/bin/node')};
 }
-module.exports = {runtime, verifyRuntime, stageRuntime, requireStopped, managedProcesses};
+module.exports = {runtime, verifyRuntime, verifyInstallation, stageRuntime, requireStopped, managedProcesses};
 
 // Hashing, copying and signature verification never block Electron's UI thread.
 function prepareRuntime(app, progress) {
