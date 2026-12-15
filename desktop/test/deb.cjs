@@ -91,11 +91,14 @@ async function main() {
   // A fictional shell in a folder with a space and non-ASCII characters.
   const folder = path.join(base, 'Fictional Projekt ü');fs.mkdirSync(folder);
   const terminal = await api('/api/terminals/launch', {cwd: folder, argv: ['/bin/bash', '--noprofile', '--norc'], name: 'Fictional shell'});
-  let cursor = 0, screen = '';
-  const read = async () => {const out = await api('/api/terminals/output?id=' + encodeURIComponent(terminal.id) + '&cursor=' + cursor);cursor = out.cursor;screen += Buffer.from(out.data, 'base64').toString('utf8');return screen;};
+  let cursor = 0, screen = '', last = null;
+  const read = async () => {const out = last = await api('/api/terminals/output?id=' + encodeURIComponent(terminal.id) + '&cursor=' + cursor);cursor = out.cursor;screen += Buffer.from(out.data, 'base64').toString('utf8');return screen;};
+  const why = async () => JSON.stringify({launched: terminal, last: last && {...last, data: undefined}, screen: screen.slice(-400),
+    terminals: await api('/api/terminals').catch(error => String(error))});
   await api('/api/terminals/resize', {id: terminal.id, cols: 101, rows: 33});
   await api('/api/terminals/input', {id: terminal.id, data: Buffer.from('printf "marker:%s:%s\\n" "$(pwd)" "$(stty size)"\r').toString('base64')});
-  await until(async () => (await read()).includes('marker:' + folder + ':33 101'), 'Shell did not answer with its folder and size: ' + JSON.stringify(screen.slice(-400)), 20000);
+  await until(async () => (await read()).includes('marker:' + folder + ':33 101'), 'Shell did not answer with its folder and size', 20000)
+    .catch(async error => {throw Error(error.message + ': ' + await why());});
   console.log('PASS: the installed app starts its bundled backend and runs a fictional shell with input and resize.');
 
   // A second launch hands over to the first and exits.
