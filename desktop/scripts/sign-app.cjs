@@ -20,6 +20,7 @@ async function signApp(appPath, appleSigning) {
   if (appleSigning) requireReleaseSigning();
   const identity = appleSigning ? process.env.APPLE_SIGNING_IDENTITY : '-';
   const runtime = path.join(appPath, 'Contents/Resources/runtime');
+  const manifestPath = path.join(runtime, 'manifest.json');
   const manifest = restoreRuntimeLinks(runtime);
   const entitlement = path.resolve(__dirname, '../resources/runtime-entitlements.plist');
   for (const relative of Object.keys(manifest.files)) {
