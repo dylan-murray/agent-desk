@@ -208,7 +208,7 @@ Run these checks as an ordinary user in a disposable graphical VM with fictional
 - [ ] Launch again from the menu and verify there is only one workspace. Use Stop Work and Quit and confirm the managed processes exit.
 - [ ] Upgrade from the previous package when available. Verify settings survive and uninstall leaves no executable or launcher. Record the package signing and update channel before distribution.
 
-The Xvfb package test covers installation, terminal I/O, crash recovery, modified files and removal. It also upgrades from a synthetic predecessor with an older Debian version and an extra runtime file. It checks that the saved profile marker survives and the obsolete runtime file disappears. Keep manual results separate from CI.
+The installed package tests use Xvfb and headless Weston with X11 disabled for the Wayland run. The Xvfb test covers installation, terminal I/O, crash recovery, modified files and removal. It also upgrades from a synthetic predecessor with an older Debian version and an extra runtime file. It checks that the saved profile marker survives and the obsolete runtime file disappears. Keep manual results separate from CI.
 
 ### Desktop CI and automatic GitHub releases
 

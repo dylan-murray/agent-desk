@@ -75,6 +75,8 @@ jobs:
             apt-get install -y -qq /src/dist/*.deb >/dev/null
             as_fixture --after-upgrade
             (cd /src/dist && sha256sum -c SHA256SUMS)
+            apt-get install -y -qq weston dbus-daemon >/dev/null
+            su fixture -c "dbus-run-session -- bash /src/desktop/test/deb-wayland.sh"
             printf "\n" >> /usr/lib/agent-desk/resources/build-info.json
             as_fixture --expect-refused
             apt-get remove -y -qq agent-desk >/dev/null
