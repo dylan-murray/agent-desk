@@ -82,7 +82,12 @@ async function main() {
   assert.equal(fs.realpathSync('/proc/' + backend.record.pid + '/exe'), fs.realpathSync(path.join(profile, 'runtime/python/bin/python3')));
   const config = await backend.request({path: '/config.js'});
   assert.match(Buffer.from(config.body, 'base64').toString(), /"development": false/);
-  token = (await api('/api/terminal-auth')).token;
+  // The desktop never serves its token over HTTP; local helpers of the same user read its owner-only file.
+  const tokens = fs.readdirSync(data).filter(name => name.startsWith('.terminal-token-'));
+  assert.equal(tokens.length, 1, 'One terminal token file: ' + tokens);
+  assert.equal(fs.statSync(path.join(data, tokens[0])).mode & 0o077, 0, 'The token file is owner-only');
+  token = fs.readFileSync(path.join(data, tokens[0]), 'utf8').trim();
+  assert.equal((await backend.request({path: '/api/terminal-auth'})).status, 403, 'Renderers are never handed the token');
   // A fictional shell in a folder with a space and non-ASCII characters.
   const folder = path.join(base, 'Fictional Projekt ü');fs.mkdirSync(folder);
   const terminal = await api('/api/terminals/launch', {cwd: folder, argv: ['/bin/bash', '--noprofile', '--norc'], name: 'Fictional shell'});
