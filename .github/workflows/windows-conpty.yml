@@ -1,0 +1,40 @@
+name: Windows terminal prototype
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'tests/windows-conpty/**'
+      - '.github/workflows/windows-conpty.yml'
+permissions:
+  contents: read
+jobs:
+  conpty:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    defaults:
+      run:
+        working-directory: tests/windows-conpty
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: '24'
+      - run: npm ci --ignore-scripts
+      - run: npm ci
+        working-directory: .
+      - run: npm ci
+        working-directory: desktop
+      - run: npx install-electron --no
+        working-directory: desktop
+      - run: npm test
+        env:
+          AGENT_DESK_EVIDENCE_DIR: ${{ runner.temp }}/conpty-screens
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: windows-conpty-screenshots
+          path: ${{ runner.temp }}/conpty-screens/*.png
+          if-no-files-found: error
+          retention-days: 7
