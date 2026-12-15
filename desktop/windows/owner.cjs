@@ -1,5 +1,6 @@
 'use strict';
 // One trusted Node parent, one inherited IPC channel. No listening socket or renderer access.
+const {setTimeout: delay} = require('node:timers/promises');
 const {fork} = require('node:child_process');
 const {randomUUID} = require('node:crypto');
 const {Session} = require('./session.cjs');
@@ -15,7 +16,16 @@ function serve(pty) {
       const key = randomUUID();
       const session = new Session(pty, options);
       sessions.set(key, session);
-      return {id: key, pid: session.shell.pid};
+      // node-pty starts ConPTY asynchronously. Its initial PID can still be zero.
+      for (let attempt = 0; attempt < 500; attempt++) {
+        const pid = session.shell.pid;
+        if (Number.isSafeInteger(pid) && pid > 0) return {id: key, pid};
+        if (session.output(0).exit_code !== null) break;
+        await delay(20);
+      }
+      sessions.delete(key);
+      session.shell.kill();
+      throw Error('PowerShell did not start');
     }
     const session = sessions.get(id);
     if (!session) throw Error('Unknown terminal');
@@ -45,7 +55,7 @@ function startOwner() {
   const requests = new Map();
   let serial = 0;
   let watchdog;
-  const closed = new Promise(resolve => child.once('close', code => {
+  const closed = new Promise(resolve => child.once('exit', code => {
     clearTimeout(watchdog);
     resolve(code);
   }));
