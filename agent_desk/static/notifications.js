@@ -19,6 +19,7 @@
     return permission() === 'granted';
   }
   async function setEnabled(on) {
+    clearPreview();
     prefs.on = on && await allowed();
     save();
   }
@@ -50,13 +51,39 @@
     const alerts = window.deskAlerts;
     return !!alerts?.enabled() && (kind === 'needs-you' || alerts.events() === 'needs-you-and-done');
   }
-  // One notification per session and kind: a newer one replaces the older instead of stacking up.
-  function show(kind, id, title, body) {
-    const tag = 'agent-desk-' + kind + '-' + (id || 'preview'), silent = quiet(kind);
+  let previewId = 0;
+  function result(message, detail = '', sent = false) {
+    const status = document.getElementById('settings-notify-result');
+    status.replaceChildren();
+    status.classList.toggle('sent', sent);
+    if (!message) return;
+    const title = document.createElement('strong');
+    title.textContent = message;
+    status.append(title, detail);
+  }
+  function clearPreview() { previewId++; result(''); }
+  const advice = /Mac/.test(navigator.platform)
+    ? 'Check macOS notification settings for your browser and check Focus.'
+    : 'Check your browser’s system notifications and Do Not Disturb.';
+  // Only real events share a tag so newer updates replace earlier ones for that session.
+  function show(kind, id, title, body, preview = 0) {
+    // Preview has no companion chime. Give each click a new tag so it can alert again.
+    const tag = 'agent-desk-' + kind + '-' + (id || 'preview-' + tab + '-' + preview);
+    const silent = !preview && quiet(kind);
     if (native) return native.notify({tag, id, title, body, silent});
     if (permission() !== 'granted') return;
-    const shown = new Notification(title, {body, tag, silent});
-    shown.onclick = () => { shown.close(); open(id); };
+    try {
+      const shown = new Notification(title, {body, tag, silent});
+      shown.onclick = () => { shown.close(); open(id); };
+      if (preview) {
+        const report = (...args) => { if (preview === previewId) result(...args); };
+        report('Preview requested', 'No banner? ' + advice);
+        shown.onshow = () => report('✓ Preview sent', 'Didn’t see it? ' + advice, true);
+        shown.onerror = () => report('Your browser couldn’t show the preview.', advice);
+      }
+    } catch {
+      if (preview) result('Your browser couldn’t create a notification.', advice);
+    }
   }
   const line = text => String(text || '').split('\n').map(part => part.trim()).find(Boolean)?.slice(0, 160) || '';
   function notify(kind, items) {
@@ -72,8 +99,17 @@
       return {id: task.worker, title: (worker ? sessionTitle(worker) : 'A worker') + ' finished its task', body: line(task.result) || 'Ready for your review.'};
     })),
     async preview(kind) {
-      if (!(await allowed())) { toast(permission() === 'unsupported' ? "This browser can't show notifications for this page." : 'Notifications are blocked for this page in the browser\'s site settings.'); changed(); return; }
-      show(kind, '', kind === 'needs-you' ? 'Fixture session needs you' : 'Fixture session is done', kind === 'needs-you' ? 'This is how a question or approval will look.' : 'This is how a finished turn will look.');
+      const request = ++previewId;
+      const granted = await allowed();
+      if (request !== previewId) return;
+      if (!granted) {
+        result(permission() === 'unsupported' ? "This browser can't show notifications for this page."
+          : permission() === 'denied' ? 'Preview blocked. Allow notifications in the site settings for ' + location.host + '.'
+          : 'Permission wasn’t granted. Allow notifications for this site and try Preview again.');
+      } else {
+        show(kind, '', kind === 'needs-you' ? 'Example session needs you' : 'Example session is done',
+          kind === 'needs-you' ? 'This is how a question or approval will look.' : 'This is how a finished turn will look.', request);
+      }
       changed();
     },
   };
