@@ -3,19 +3,24 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {execFileSync} = require('node:child_process');
-async function signApp(appPath, appleSigning) {
-  const {notarize, requireReleaseSigning} = require('./notarize.cjs');
-  if (appleSigning) requireReleaseSigning();
-  const identity = appleSigning ? process.env.APPLE_SIGNING_IDENTITY : '-';
-  const runtime = path.join(appPath, 'Contents/Resources/runtime');
-  const manifestPath = path.join(runtime, 'manifest.json');
-  const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+// Packaging copies runtime symlinks as absolute paths into the build folder.
+// Point each back at its relative target from the staged manifest (every platform).
+function restoreRuntimeLinks(runtime) {
+  const manifest = JSON.parse(fs.readFileSync(path.join(runtime, 'manifest.json'), 'utf8'));
   for (const [relative,target] of Object.entries(manifest.links || {})) {
     const file=path.join(runtime,relative);
     const destination=path.resolve(path.dirname(file),target);
     if (path.isAbsolute(target) || !destination.startsWith(runtime+path.sep) || !fs.lstatSync(file).isSymbolicLink()) throw Error('Unsafe packaged runtime symlink');
     fs.unlinkSync(file);fs.symlinkSync(target,file);
   }
+  return manifest;
+}
+async function signApp(appPath, appleSigning) {
+  const {notarize, requireReleaseSigning} = require('./notarize.cjs');
+  if (appleSigning) requireReleaseSigning();
+  const identity = appleSigning ? process.env.APPLE_SIGNING_IDENTITY : '-';
+  const runtime = path.join(appPath, 'Contents/Resources/runtime');
+  const manifest = restoreRuntimeLinks(runtime);
   const entitlement = path.resolve(__dirname, '../resources/runtime-entitlements.plist');
   for (const relative of Object.keys(manifest.files)) {
     const file = path.join(runtime, relative);
@@ -44,5 +49,5 @@ async function signApp(appPath, appleSigning) {
     try {notarize(zip, appPath);} finally {fs.rmSync(zip, {force: true});}
   }
 }
-module.exports = {signApp};
+module.exports = {signApp, restoreRuntimeLinks};
 if (require.main === module) signApp(path.resolve(process.argv[2]), process.env.AGENT_DESK_APPLE_SIGNING === '1').catch(error => {console.error(error.message);process.exitCode=1;});

@@ -93,3 +93,18 @@ test('a Linux install is trusted only when root-protected and unchanged per dpkg
   verifyInstallation('/Applications/Agent Desk.app/Contents/Resources/app.asar', {platform:'darwin', exec:(command, args) => mac.push([command, ...args])});
   assert.deepEqual(mac, [['/usr/bin/codesign', '--verify', '--deep', '--strict', '/Applications/Agent Desk.app']]);
 });
+
+test('packaging restores runtime symlinks to their relative targets, refusing escapes', t => {
+  const {restoreRuntimeLinks} = require('../scripts/sign-app.cjs');
+  const root = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'ad-links-'));
+  t.after(() => fs.rmSync(root, {recursive:true, force:true}));
+  const runtime = path.join(root, 'runtime'), bin = path.join(runtime, 'python/bin');fs.mkdirSync(bin, {recursive:true});
+  fs.writeFileSync(path.join(bin, 'python3.13'), '');
+  // What the packager leaves behind: a link to the build machine's copy.
+  fs.symlinkSync('/build/desktop/.build/runtime/python/bin/python3.13', path.join(bin, 'python3'));
+  fs.writeFileSync(path.join(runtime, 'manifest.json'), JSON.stringify({files:{}, links:{'python/bin/python3':'python3.13'}}));
+  restoreRuntimeLinks(runtime);
+  assert.equal(fs.readlinkSync(path.join(bin, 'python3')), 'python3.13');
+  fs.writeFileSync(path.join(runtime, 'manifest.json'), JSON.stringify({files:{}, links:{'python/bin/python3':'../../../outside'}}));
+  assert.throws(() => restoreRuntimeLinks(runtime), /Unsafe packaged runtime symlink/);
+});

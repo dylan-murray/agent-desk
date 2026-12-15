@@ -29,7 +29,13 @@ module.exports = {
       config.packagerConfig.appVersion = info.version;
       require('node:fs').cpSync(path.join(__dirname, '../agent_desk/static'), path.join(__dirname, '.build/shell/agent_desk/static'), {recursive:true});
     },
-    postPackage: async (_config, result) => {if (linux) return;for (const output of result.outputPaths) await require('./scripts/sign-app.cjs').signApp(path.join(output, 'Agent Desk.app'), appleSigning);},
+    postPackage: async (_config, result) => {
+      const {signApp, restoreRuntimeLinks} = require('./scripts/sign-app.cjs');
+      for (const output of result.outputPaths) {
+        if (linux) restoreRuntimeLinks(path.join(output, 'resources/runtime'));
+        else await signApp(path.join(output, 'Agent Desk.app'), appleSigning);
+      }
+    },
   },
   makers: [{name: '@electron-forge/maker-zip', platforms: ['darwin']},
     // dpkg owns the installed files, so the app can verify them (src/runtime.cjs).
