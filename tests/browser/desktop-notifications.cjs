@@ -135,14 +135,38 @@ const fakes=permission=>`
   await page.evaluate(()=>switchPage('settings'));await shown();
   await page.click('#settings-notify-events .settings-preview[data-preview="needs-you"]');
   await page.click('#settings-notify-events .settings-preview[data-preview="done"]');await page.waitForTimeout(150);
+  await page.click('#settings-notify-events .settings-preview[data-preview="done"]');
+  const result=page.locator('#settings-notify-result');
+  assert.match(await result.innerText(),/Preview requested/);
+  await page.evaluate(()=>{window.__shown.at(-1).onshow();window.__shown.at(-2).onerror();});
+  assert.match(await result.innerText(),/Preview sent/);
+  assert.match(await result.innerText(),/Didn’t see it/);
+  await page.locator('section[aria-labelledby="settings-notify-heading"]').screenshot({path:path.join(EVIDENCE,'preview-sent.png')});
+  await page.evaluate(()=>window.__shown.at(-1).onerror());
+  assert.match(await result.innerText(),/couldn’t show/);
   const previews=await shown();
-  check('previews show even while you are looking',()=>assert.deepEqual(previews.map(n=>n.tag),['agent-desk-needs-you-preview','agent-desk-done-preview']));
+  check('previews alert on every click even when focused with sounds enabled',()=>{
+    assert.equal(previews.length,3);
+    assert.equal(new Set(previews.map(n=>n.tag)).size,3);
+    assert.ok(previews.every(n=>!n.silent));
+    assert.match(previews[0].tag,/^agent-desk-needs-you-preview-/);
+    assert.match(previews[1].tag,/^agent-desk-done-preview-/);
+  });
+  await page.evaluate(()=>{window.Notification=class extends Notification{constructor(){throw Error('Unsupported');}};});
+  await page.click('#settings-notify-events [data-preview="done"]');
+  assert.match(await result.innerText(),/couldn’t create/);
 
   await page.reload();await page.waitForFunction(()=>document.getElementById('sync-status').classList.contains('connected'));
   await page.evaluate(()=>switchPage('settings'));
   const reloaded=await state();
   check('choices survive a reload',()=>{assert.equal(reloaded.switchOn,'true');assert.equal(reloaded.choice,'needs-you');});
 
+  await page.click('#settings-notify-enabled');
+  const offPreview=page.locator('#settings-notify-events [data-preview="done"]');
+  assert.equal(await offPreview.evaluate(button=>getComputedStyle(button.closest('fieldset')).opacity),'1');
+  await offPreview.click();
+  assert.equal((await state()).switchOn,'false');
+  assert.equal((await shown()).length,1);
   const blocked=await open('denied');
   await blocked.page.evaluate(()=>switchPage('settings'));
   await blocked.page.click('#settings-notify-enabled');await blocked.page.waitForTimeout(150);
@@ -151,9 +175,13 @@ const fakes=permission=>`
   check('a page the browser blocked stays off and says where to allow it',()=>{
     assert.equal(denied.on,'false');assert.match(denied.detail,/Blocked by the browser\. Allow notifications for this page in its site settings/);
   });
+  await blocked.page.click('#settings-notify-events [data-preview="done"]');
+  assert.match(await blocked.page.locator('#settings-notify-result').innerText(),/Preview blocked/);
   await blocked.page.close();
 
   await page.setViewportSize({width:390,height:844});await page.waitForTimeout(400);
+  await page.click('#settings-notify-events [data-preview="done"]');
+  assert.match(await result.innerText(),/Preview requested/);
   const phone=await state();
   const fits=await page.evaluate(()=>[...document.querySelectorAll('#settings-page .settings-option,#settings-page .settings-row')].every(el=>el.getBoundingClientRect().right<=innerWidth+.5));
   await page.locator('section[aria-labelledby="settings-notify-heading"]').screenshot({path:path.join(EVIDENCE,'notifications-settings-390.png')});
