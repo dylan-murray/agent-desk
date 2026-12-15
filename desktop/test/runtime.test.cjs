@@ -89,6 +89,8 @@ test('a Linux install is trusted only when root-protected and unchanged per dpkg
   assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg({owner:''})}), /No installed package owns \/usr\/lib\/agent-desk/);
   assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg({changed:'??5?????? /usr/lib/agent-desk/resources/app.asar\n'})}), /changed since installation/);
   assert.throws(() => verifyInstallation(app, {platform:'win32', stat:folder(), exec:dpkg()}), /not supported on win32/);
+  for (const owner of ['other: ' + app, 'agent-desk: /other', 'agent-desk: ' + app + '\nother: ' + app])
+    assert.throws(() => verifyInstallation(app, {platform:'linux', stat:folder(), exec:dpkg({owner})}), /Could not identify/);
   const mac = [];
   verifyInstallation('/Applications/Agent Desk.app/Contents/Resources/app.asar', {platform:'darwin', exec:(command, args) => mac.push([command, ...args])});
   assert.deepEqual(mac, [['/usr/bin/codesign', '--verify', '--deep', '--strict', '/Applications/Agent Desk.app']]);

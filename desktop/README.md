@@ -179,9 +179,23 @@ Packaging generates `.build/build-info.json` with the shared app version, short 
 npm run make:linux
 ```
 
-On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps` and `git`. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Updates come from the package manager; the in-app updater is macOS-only.
+On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps` and `git`. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Install upgrades manually with apt. There is no configured update repository. The in-app updater is macOS-only.
 
 The **Linux desktop package** workflow builds the package and installs it in a clean `ubuntu:24.04` container. Desktop dependencies can install system Python, so the test checks that the backend uses the bundled interpreter. It runs a fictional shell as an ordinary user under Xvfb, checks that a modified install refuses to start, and uninstalls. No Linux download is published yet. Use the following checklist before publishing.
+
+#### Verify a Linux candidate
+
+After this workflow lands on main, a manual run on main can attest the tested package. The separate provenance job downloads the same artifact, checks its digest, creates a GitHub build attestation and verifies it against the workflow commit. PR builds skip that job. No job publishes a package.
+
+From the extracted artifact, set `COMMIT` to the full main commit you intend to install. Verify the package before giving it to apt. Stop if either check fails.
+
+```sh
+cd dist
+sha256sum -c SHA256SUMS &&
+  gh attestation verify ./*.deb --repo dylan-murray/agent-desk \
+    --signer-workflow dylan-murray/agent-desk/.github/workflows/desktop-linux.yml \
+    --source-ref refs/heads/main --source-digest "${COMMIT:?set the expected commit}"
+```
 
 #### Linux desktop verification
 
@@ -194,7 +208,7 @@ Run these checks as an ordinary user in a disposable graphical VM with fictional
 - [ ] Launch again from the menu and verify there is only one workspace. Use Stop Work and Quit and confirm the managed processes exit.
 - [ ] Upgrade from the previous package when available. Verify settings survive and uninstall leaves no executable or launcher. Record the package signing and update channel before distribution.
 
-The Xvfb package test covers installation, terminal I/O, crash recovery, modified files and removal. Keep manual results separate from CI.
+The Xvfb package test covers installation, terminal I/O, crash recovery, modified files and removal. It also upgrades from a synthetic predecessor with an older Debian version and an extra runtime file. It checks that the saved profile marker survives and the obsolete runtime file disappears. Keep manual results separate from CI.
 
 ### Desktop CI and automatic GitHub releases
 
