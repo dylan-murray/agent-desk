@@ -34,3 +34,10 @@ jobs:
       - name: Run Electron transport with a local named pipe
         if: runner.os == 'Windows'
         run: npm --prefix desktop run test:transport
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: runner.os == 'Linux'
+        with:
+          python-version: '3.13'
+      - name: Exercise Linux desktop startup, terminal recovery and shutdown
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm --prefix desktop run test:development-workflow

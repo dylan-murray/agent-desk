@@ -12,7 +12,7 @@ const {Backend} = require('../src/backend.cjs');
 const {managedProcesses} = require('../src/runtime.cjs');
 const {profilePaths} = require('../src/profile.cjs');
 const root = path.resolve(__dirname, '../..');
-const base = fs.mkdtempSync('/private/tmp/ad-dev-flow-');
+const base = fs.mkdtempSync(path.join(process.platform === 'darwin' ? '/private/tmp' : os.tmpdir(), 'ad-dev-flow-'));
 const evidence = process.env.AGENT_DESK_EVIDENCE_DIR || os.tmpdir();fs.mkdirSync(evidence, {recursive: true});
 const python = process.env.AGENT_DESK_PYTHON || execFileSync('/usr/bin/which', ['python3'], {encoding: 'utf8'}).trim();
 // The stand-in interpreter fails while BROKEN exists, like a backend edit with a syntax error.
@@ -59,7 +59,7 @@ async function restartAndPopout() {
   let page = await app.firstWindow();await connected(page);
   const manager = new Backend({dataDir: profile.data, source: root, python: 'unused', node: 'unused', env});manager.loadRecord();
   const first = manager.record.pid;
-  const terminal = await page.evaluate(() => terminalRequest('/api/terminals/launch', {cwd: '/private/tmp', argv: ['/bin/sh'], name: 'Fictional shell'}));
+  const terminal = await page.evaluate(cwd => terminalRequest('/api/terminals/launch', {cwd, argv: ['/bin/sh'], name: 'Fictional shell'}), base);
   await page.evaluate(async id => {await refresh();selectPane(id);}, terminal.id);
   const identity = await page.evaluate(() => window.fixtureIdentity = crypto.randomUUID());
   // Restart Backend loads Python edits without losing the terminal or the document.
