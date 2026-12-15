@@ -55,7 +55,10 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   const prompt = read()[1];
   assert.match(prompt, /follows up on your own earlier report, "Slack triage · review"/);
   assert.match(prompt, /The user's reply:\n> Should #ops count as in scope\?\n\nYes, include #ops from now on\./);
-  assert.match(prompt, /Your earlier report:\n# Triage digest/);
+  // The earlier report is a file beside the run's output, so a long one cannot make the command too long to start.
+  const earlier = prompt.match(/Read your earlier report first: (\S+earlier-report\.md)/)?.[1];
+  assert.ok(earlier, 'the prompt names the earlier report file');
+  assert.match(fs.readFileSync(earlier, 'utf8'), /^# Triage digest/);
   await page.locator('.inbox-reply-status').waitFor();
   assert.match(await page.locator('.inbox-reply-status').textContent(), /Follow-up pass started/);
   assert.equal(await page.locator('#inbox-reply-text').inputValue(), '', 'a sent reply clears the box');
