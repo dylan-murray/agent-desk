@@ -5,9 +5,6 @@
   let cleared=new Set(),showCleared=false;
   // Items picked with their boxes, for Mark reviewed or Dismiss on all of them at once.
   let picked=new Set(),anchor=null,pickable=[];
-  // Needs you first (newest first within each), or simply newest first; the choice is remembered.
-  const SORTS={attention:'Priority',newest:'Newest'};
-  let sort=SORTS[localStorage.getItem('agent-desk.inbox-sort')]?localStorage.getItem('agent-desk.inbox-sort'):'attention';
   const FILTERS={open:'Open',attention:'Needs you',review:'Ready for review',history:'History',all:'All'};
   const historyKey=item=>(item.coord?'coord:':item.workflow?'run:':item.pr?'pr:':'report:')+item.id;
   const el=id=>document.getElementById(id);
@@ -44,7 +41,7 @@
     // A pull request's checks failing or a new review on it, seen by the server's gh poll.
     const pullRequestItems=(demo?[]:pullRequestEvents).map(event=>({id:event.id,title:event.title,detail:event.detail,source:'Pull request · '+event.repo+' #'+event.number,
       category:event.state!=='review'?'history':'review',problem:event.state==='review'&&event.category==='attention'?(event.kind==='checks'?'Checks failing':'Changes requested'):null,state:event.state,terminal:event.terminal,created:event.created,url:event.url,pr:true}));
-    return [...live,...reports,...workflowItems,...coordinatorItems,...pullRequestItems].map(item=>item.category==='review'&&item.problem?{...item,category:'attention'}:item).map(item=>item.category==='history'&&cleared.has(historyKey(item))?{...item,cleared:true}:item).sort((a,b)=>(sort==='newest'?0:(a.category==='attention'?0:1)-(b.category==='attention'?0:1))||(b.created||0)-(a.created||0));
+    return [...live,...reports,...workflowItems,...coordinatorItems,...pullRequestItems].map(item=>item.category==='review'&&item.problem?{...item,category:'attention'}:item).map(item=>item.category==='history'&&cleared.has(historyKey(item))?{...item,cleared:true}:item).sort((a,b)=>(b.created||0)-(a.created||0));
   }
   function matches(item,key){if(item.cleared&&!(showCleared&&key==='history'))return false;return key==='open'?item.state==='review':key==='all'?true:item.category===key;}
   const PROBLEM=new Set(['failed','blocked','interrupted']);
@@ -160,7 +157,7 @@
     const open=all.filter(item=>item.state==='review').length;
     el('review-count').textContent=open;el('review-count').classList.toggle('hidden',!open);el('review-count').classList.toggle('has-reviews',open>0);
     el('open-inbox').setAttribute('aria-label',`Inbox, ${open} items need attention or review`);
-    const next=JSON.stringify([sort,Math.floor(Date.now()/60000),all,filter,selected,query,showCleared,[...picked],[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
+    const next=JSON.stringify([Math.floor(Date.now()/60000),all,filter,selected,query,showCleared,[...picked],[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
     const focused=document.activeElement;
     const focusKey=focused?.dataset.inboxItem||focused?.dataset.inboxFilter||focused?.dataset.inboxAction;
     const focusAttribute=focused?.dataset.inboxItem?'data-inbox-item':focused?.dataset.inboxFilter?'data-inbox-filter':focused?.dataset.inboxAction?'data-inbox-action':null;
@@ -377,6 +374,5 @@
   el('open-inbox').onclick=()=>{switchPage('inbox');render();window.refreshAutomations?.();refreshCoordinatorEvents();refreshPullRequests();};
   el('refresh-inbox').onclick=async()=>{await refresh();await monitorTerminals();await window.refreshAutomations?.();render();};
   el('inbox-search').oninput=render;
-  el('inbox-sort').value=sort;el('inbox-sort').onchange=()=>{sort=el('inbox-sort').value;localStorage.setItem('agent-desk.inbox-sort',sort);el('inbox-list').scrollTop=0;render();};
   render();
 })();

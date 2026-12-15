@@ -190,11 +190,6 @@
 .inbox-item:hover .inbox-pick[aria-checked=true],#inbox-list .inbox-pick[aria-checked=true]{border-color:#3a79c9}
 .inbox-item.picked .inbox-row{background:#3987e512}
 .inbox-item.picked .inbox-row[aria-pressed=true]{background:#3987e51c}
-/* Sort beside search, and each row's age on its first line (hover it for the date and time). */
-.inbox-sort{flex:none;display:flex;align-items:center}
-.inbox-sort select{height:26px;padding:0 20px 0 8px;border:1px solid transparent;border-radius:6px;background:transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238a919d' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 5px center/11px;color:var(--ink-2);font-family:inherit;font-size:11.5px;font-weight:500;cursor:pointer;appearance:none;-webkit-appearance:none}
-.inbox-sort select:hover{background-color:#ffffff0f;color:var(--ink-1)}
-.inbox-sort select:focus-visible{outline:2px solid #4c8cdb;outline-offset:1px}
-.inbox-toolbar:has(.inbox-picked:not([hidden])) .inbox-sort{display:none}
+/* Each row's age on its first line (hover it for the date and time). */
 .inbox-row-top{display:flex;align-items:baseline;justify-content:space-between;gap:10px;min-width:0}
 .inbox-when{flex:none;font-size:11px;color:#8a919d;font-variant-numeric:tabular-nums;white-space:nowrap}
