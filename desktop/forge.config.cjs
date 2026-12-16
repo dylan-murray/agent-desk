@@ -44,7 +44,8 @@ module.exports = {
       categories: ['Development'], section: 'devel', homepage: 'https://github.com/dylan-murray/agent-desk',
       maintainer: 'Agent Desk contributors', genericName: 'Agent workstation',
       // ps finds managed processes; git and a shell are what agents run in.
-      depends: ['procps', 'git'],
+      // Electron links ALSA even on machines without an audio device.
+      depends: ['procps', 'git', 'libasound2t64 | libasound2'],
     }}}],
   plugins: [new DevelopmentAppPlugin(), new FusesPlugin({version: FuseVersion.V1,
     [FuseV1Options.RunAsNode]: false, [FuseV1Options.EnableNodeOptionsEnvironmentVariable]: false,

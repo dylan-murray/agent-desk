@@ -59,7 +59,10 @@ jobs:
           docker run --rm --cap-add SYS_ADMIN --shm-size 1g -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq /src/dist/*.deb >/dev/null
+            apt-get install -y -qq --no-install-recommends /src/dist/*.deb >/dev/null
+            # Xvfb and screenshot tools can otherwise hide missing desktop dependencies.
+            ldd /usr/lib/agent-desk/agent-desk > /tmp/desk-libraries
+            if grep "not found" /tmp/desk-libraries; then exit 1; fi
             # The package brings no Node. The Ubuntu desktop libraries may bring a system Python; the
             # test then checks that the app still runs its bundled one with /usr/bin on PATH.
             for tool in node nodejs; do if command -v "$tool"; then echo "The package pulled in $tool"; exit 1; fi; done

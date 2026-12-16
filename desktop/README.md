@@ -179,7 +179,7 @@ Packaging generates `.build/build-info.json` with the shared app version, short 
 npm run make:linux
 ```
 
-On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps` and `git`. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Install upgrades manually with apt. There is no configured update repository. The in-app updater is macOS-only.
+On Ubuntu x64 with `fakeroot` and `dpkg`, this builds `out/make/deb/x64/agent-desk_<version>_amd64.deb` with pinned Linux runtimes. The package installs to `/usr/lib/agent-desk`, adds `agent-desk` to `PATH` and a desktop launcher, and depends on `procps`, `git` and the ALSA runtime. Linux has no app signature, so the app trusts its runtime manifest only when it runs from a root-owned install that no other user can write and `dpkg --verify` reports no changed files. Install upgrades manually with apt. There is no configured update repository. The in-app updater is macOS-only.
 
 The **Linux desktop package** workflow builds the package and installs it in a clean `ubuntu:24.04` container. Desktop dependencies can install system Python, so the test checks that the backend uses the bundled interpreter. It runs a fictional shell as an ordinary user under Xvfb, checks that a modified install refuses to start, and uninstalls. No Linux download is published yet. Use the following checklist before publishing.
 
