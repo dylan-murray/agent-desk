@@ -51,8 +51,9 @@ function verifyInstallation(appPath, {platform = process.platform, exec = execFi
   let owner;
   try {owner = exec('/usr/bin/dpkg-query', ['--search', appPath], {encoding: 'utf8', stdio: 'pipe', timeout: 30000});}
   catch {throw Error('Agent Desk must run from its installed package. No installed package owns ' + install + '.');}
-  const name = owner.trim().split('\n')[0]?.split(':')[0]?.trim();
-  if (!/^[a-z0-9][a-z0-9+.-]+$/.test(name || '')) throw Error('Could not identify the Agent Desk package');
+  const name = 'agent-desk';
+  if (appPath !== '/usr/lib/agent-desk/resources/app.asar' || owner.trim() !== name + ': ' + appPath)
+    throw Error('Could not identify the Agent Desk package');
   let changes;
   try {changes = exec('/usr/bin/dpkg', ['--verify', name], {encoding: 'utf8', stdio: 'pipe', timeout: 60000});}
   catch (error) {changes = String(error.stdout || '') || 'dpkg --verify failed';}

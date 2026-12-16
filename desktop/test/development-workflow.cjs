@@ -21,16 +21,16 @@ fs.writeFileSync(wrapper, `#!/bin/sh\n[ -e '${broken}' ] && exit 1\nexec '${pyth
 const skill = path.join(base, 'skills/fixture');fs.mkdirSync(skill, {recursive: true});
 fs.copyFileSync(path.join(root, 'tests/fixtures/desktop/tool.py'), path.join(skill, 'tool.py'));
 fs.writeFileSync(path.join(skill, 'agent-desk-ui.json'), JSON.stringify({runtime: 'python-http', entrypoint: 'tool.py', title: 'Fixture review', target: 'none', transports: ['unix-http-v1']}));
-const launched = [];
+const launched = new Map();
 function launch(name, interpreter = wrapper) {
   const env = {...process.env, AGENT_DESK_DESKTOP_TEST: '1', AGENT_DESK_PYTHON: interpreter, AGENT_DESK_PROFILE_DIR: path.join(base, name),
     AGENT_DESK_SOCKET_ROOT: path.join(base, 's'), AGENT_DESK_TOOL_ROOTS: path.join(base, 'skills')};
-  return _electron.launch({executablePath: require('../node_modules/electron'), args: [path.join(root, 'desktop')], env, timeout: 30000}).then(app => {launched.push(app);return {app, env, profile: profilePaths('', env)};});
+  return _electron.launch({executablePath: require('../node_modules/electron'), args: [path.join(root, 'desktop')], env, timeout: 30000}).then(app => {launched.set(app, app.process());return {app, env, profile: profilePaths('', env)};});
 }
 const menu = (app, label) => app.evaluate(({Menu}, label) => Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === label).click(), label);
 const exited = (app, ms) => new Promise(resolve => {
-  if (app.process().exitCode !== null || app.process().signalCode !== null) return resolve(true);
-  const timer = setTimeout(() => resolve(false), ms);app.process().once('exit', () => {clearTimeout(timer);resolve(true);});
+  if (launched.get(app).exitCode !== null || launched.get(app).signalCode !== null) return resolve(true);
+  const timer = setTimeout(() => resolve(false), ms);launched.get(app).once('exit', () => {clearTimeout(timer);resolve(true);});
 });
 const connected = page => page.waitForFunction(() => document.querySelector('#sync-status')?.textContent.includes('Connected'), null, {timeout: 30000});
 const until = async (check, message, ms = 15000) => {for (const end = Date.now() + ms; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 100))) if (await check()) return;throw Error(message);};
@@ -66,7 +66,7 @@ async function restartAndPopout() {
   const first = manager.record.pid;
   const project = path.join(base, 'Café fixture');
   fs.mkdirSync(project);
-  const terminal = await page.evaluate(cwd => terminalRequest('/api/terminals/launch', {cwd, argv: ['/bin/sh'], name: 'Fictional shell'}), project);
+  const terminal = await page.evaluate(cwd => terminalRequest('/api/terminals/launch', {cwd, argv: ['/bin/bash', '--noprofile', '--norc'], name: 'Fictional shell'}), project);
   await page.evaluate(async id => {await refresh();selectPane(id);}, terminal.id);
   const identity = await page.evaluate(() => window.fixtureIdentity = crypto.randomUUID());
   const command = line => page.evaluate(([id, data]) => terminalRequest('/api/terminals/input', {id, data}),
@@ -78,7 +78,23 @@ async function restartAndPopout() {
       if (buffer.getLine(i)?.translateToString(true).trim() === text) return true;
     }
     return false;
-  }, [terminal.id, text], {timeout: 15000});
+  }, [terminal.id, text], {timeout: 15000}).catch(async error => {
+    const lines = await page.evaluate(id => {
+      const buffer = paneViews.get(id)?.term?.buffer.active;
+      return buffer && Array.from({length: buffer.length}, (_, i) => buffer.getLine(i)?.translateToString(true)).filter(Boolean).slice(-6);
+    }, terminal.id);
+    console.error('Fictional shell expected', text, 'got', lines);
+    throw error;
+  });
+  // Do not send keystrokes while the PTY or xterm is still initializing.
+  await page.waitForFunction(id => {
+    const view = paneViews.get(id);
+    return view?.term && !view.restoring && view.term.buffer.active.cursorX > 0;
+  }, terminal.id, {timeout: 15000});
+  await page.evaluate(id => paneViews.get(id).term.focus(), terminal.id);
+  await page.keyboard.type('echo "keyboard-$((20+22))"');
+  await page.keyboard.press('Enter');
+  await expectOutput('keyboard-42');
   // A shell-local variable distinguishes the surviving process from a newly launched shell.
   await command('marker="café"; echo "started-$marker"');
   await expectOutput('started-café');
@@ -117,9 +133,23 @@ async function restartAndPopout() {
   assert.ok((await page.evaluate(() => terminalRequest('/api/agents'))).agents.some(row => row.id === terminal.id && row.exit_code === null));
   await command('echo "recovered-$marker"');
   await expectOutput('recovered-café');
-  await page.evaluate(id => terminalRequest('/api/terminals/resize', {id, cols: 97, rows: 31}), terminal.id);
+  // Let the pane own the PTY dimensions, including redraws queued during reconnect.
+  const previousCols = await page.evaluate(id => paneViews.get(id).term.cols, terminal.id);
+  await app.evaluate(({BrowserWindow}) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setContentSize(win.getContentSize()[0] > 1000 ? 840 : 1160, 700);
+  });
+  await page.waitForFunction(({id, previousCols}) => {
+    const view = paneViews.get(id);
+    return view?.term && !view.restoring && view.term.cols !== previousCols;
+  }, {id: terminal.id, previousCols}, {timeout: 15000});
+  const expectedSize = await page.evaluate(async id => {
+    const view = paneViews.get(id);
+    await view.queue;
+    return view.term.rows + ' ' + view.term.cols;
+  }, terminal.id);
   await command('stty size');
-  await expectOutput('31 97');
+  await expectOutput(expectedSize);
   console.log('PASS: Restart Backend and post-edit crash recovery keep the terminal, document and refuse an orphaning Quit.');
 
   if (process.platform === 'linux') {
@@ -201,6 +231,11 @@ async function failedStartupQuit() {
   await noAnnotationTool();
   await restartAndPopout();
 })().catch(error => {console.error(error);process.exitCode = 1;}).finally(async () => {
-  for (const app of launched) try {await app.evaluate(({app}) => app.exit(0));} catch { /* already closed */ }
+  for (const [app, child] of launched) {
+    if (launched.get(app).exitCode !== null || launched.get(app).signalCode !== null) continue;
+    try { await stubDialogs(app, 1); await menu(app, 'Quit Agent Desk'); } catch { /* window may already be closing */ }
+    if (!await exited(app, 10000)) child.kill('SIGKILL');
+  }
+  if (process.exitCode) setTimeout(() => process.exit(1), 2000).unref();
   console.log('Fixture:', base);
 });

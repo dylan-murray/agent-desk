@@ -9,19 +9,31 @@ const {spawn, spawnSync} = require('node:child_process');
 const {Backend} = require('../src/backend.cjs');
 const {profilePaths} = require('../src/profile.cjs');
 const install = '/usr/lib/agent-desk', executable = '/usr/bin/agent-desk';
+const wayland = process.argv.includes('--wayland');
 const refused = process.argv.includes('--expect-refused');
-const base = fs.mkdtempSync(path.join(os.tmpdir(), 'ad-deb-'));
+const before = process.argv.includes('--before-upgrade'), after = process.argv.includes('--after-upgrade');
+const base = before || after ? path.join(os.homedir(), 'ad-upgrade-fixture') : fs.mkdtempSync(path.join(os.tmpdir(), 'ad-deb-'));
 const profile = profilePaths(base, {}, true).root, data = path.join(profile, 'data');
+if (before) fs.mkdirSync(base, {mode: 0o700});
+const saved = path.join(data, 'fixture-workspace.txt');
+if (after) {
+  assert.equal(fs.readFileSync(saved, 'utf8'), 'Fictional workspace');
+  assert.ok(fs.existsSync(path.join(profile, 'runtime/app/old-runtime-fixture.txt')));
+}
 fs.mkdirSync(data, {recursive: true, mode: 0o700});
 const evidence = process.env.AGENT_DESK_EVIDENCE_DIR || base;
 // A desktop launcher's PATH: system folders only, as a graphical session gives it.
 const env = {HOME: process.env.HOME, USER: process.env.USER, DISPLAY: process.env.DISPLAY, XAUTHORITY: process.env.XAUTHORITY,
   SHELL: '/bin/bash', LANG: 'C.UTF-8', PATH: '/usr/local/bin:/usr/bin:/bin', AGENT_DESK_PROFILE_DIR: profile, AGENT_DESK_SOCKET_ROOT: path.join(base, 's')};
+if (wayland) {
+  for (const key of ['XDG_RUNTIME_DIR', 'WAYLAND_DISPLAY', 'XDG_SESSION_TYPE']) env[key] = process.env[key];
+  assert.ok(!env.DISPLAY && env.WAYLAND_DISPLAY);
+}
 for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key];
 const backend = new Backend({dataDir: data, env, source: 'unused', python: 'unused', node: 'unused'});
 const log = fs.openSync(path.join(evidence, 'agent-desk-deb.log'), 'a', 0o600);
 const children = [];
-const launch = () => {const child = spawn(executable, [], {env, stdio: ['ignore', log, log]});children.push(child);return child;};
+const launch = () => {const child = spawn(executable, wayland ? ['--ozone-platform=wayland'] : [], {env, stdio: ['ignore', log, log]});children.push(child);return child;};
 const until = async (check, message, ms = 60000) => {
   for (const end = Date.now() + ms; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 150))) if (await check()) return;
   throw Error(message);
@@ -78,6 +90,17 @@ async function main() {
   const first = launch();
   await ready(first);
   assert.equal(backend.record.runtime, path.join(profile, 'runtime/app'), 'The backend runs from the verified profile runtime');
+  assert.equal(fs.existsSync(path.join(profile, 'runtime/app/old-runtime-fixture.txt')), before);
+  if (before) {
+    fs.writeFileSync(saved, 'Fictional workspace', {flag: 'wx'});
+    await backend.shutdown();
+    await stopAll();
+    return;
+  }
+  if (after) {
+    assert.equal(fs.readFileSync(saved, 'utf8'), 'Fictional workspace');
+    console.log('PASS: upgrade replaced the runtime and preserved profile data.');
+  }
   // The backend runs on the bundled Python even where the machine has its own.
   assert.equal(fs.realpathSync('/proc/' + backend.record.pid + '/exe'), fs.realpathSync(path.join(profile, 'runtime/python/bin/python3')));
   const config = await backend.request({path: '/config.js'});
@@ -103,11 +126,13 @@ async function main() {
   console.log('PASS: the installed app starts its bundled backend and runs a fictional shell with input and resize.');
 
   // Capture only the disposable CI display, never a developer's desktop.
-  if (process.env.AGENT_DESK_CAPTURE_XVFB === '1') {
+  if (wayland || process.env.AGENT_DESK_CAPTURE_XVFB === '1') {
     await until(() => {
       try { return !!JSON.parse(fs.readFileSync(path.join(profile, 'logs/startup-times.json'), 'utf8')).workspaceReadyAt; }
       catch { return false; }
     }, 'Installed workspace did not render', 30000);
+  }
+  if (!wayland && process.env.AGENT_DESK_CAPTURE_XVFB === '1') {
     const shot = spawnSync('/usr/bin/scrot', ['--overwrite', path.join(evidence, 'ubuntu-installed.png')], {encoding: 'utf8'});
     assert.equal(shot.status, 0, shot.stderr);
   }

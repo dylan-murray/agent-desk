@@ -51,6 +51,7 @@ jobs:
       # A clean Ubuntu with no Node or Python: install, run as an ordinary user, detect a modified install, uninstall.
       - name: Install and run the package on a clean Ubuntu
         run: |
+          bash desktop/test/deb-predecessor.sh dist/*.deb predecessor.deb
           mkdir -p evidence && chmod 777 evidence
           # Keep Chromium's sandbox on. Docker drops CAP_SYS_ADMIN even for root, which stops the
           # package's setuid chrome-sandbox from creating its namespaces as it does on a real desktop;
@@ -58,7 +59,10 @@ jobs:
           docker run --rm --cap-add SYS_ADMIN --shm-size 1g -v "$PWD:/src:ro" -v "$PWD/evidence:/evidence" ubuntu:24.04 bash -euo pipefail -c '
             export DEBIAN_FRONTEND=noninteractive
             apt-get update -qq
-            apt-get install -y -qq /src/dist/*.deb >/dev/null
+            apt-get install -y -qq --no-install-recommends /src/dist/*.deb >/dev/null
+            # Xvfb and screenshot tools can otherwise hide missing desktop dependencies.
+            ldd /usr/lib/agent-desk/agent-desk > /tmp/desk-libraries
+            if grep "not found" /tmp/desk-libraries; then exit 1; fi
             # The package brings no Node. The Ubuntu desktop libraries may bring a system Python; the
             # test then checks that the app still runs its bundled one with /usr/bin on PATH.
             for tool in node nodejs; do if command -v "$tool"; then echo "The package pulled in $tool"; exit 1; fi; done
@@ -68,6 +72,14 @@ jobs:
             node=/usr/lib/agent-desk/resources/runtime/node/bin/node
             as_fixture() { su fixture -c "cd /tmp && AGENT_DESK_CAPTURE_XVFB=1 AGENT_DESK_EVIDENCE_DIR=/evidence xvfb-run -a $node /src/desktop/test/deb.cjs $*"; }
             as_fixture
+            apt-get remove -y -qq agent-desk >/dev/null
+            apt-get install -y -qq /src/predecessor.deb >/dev/null
+            as_fixture --before-upgrade
+            apt-get install -y -qq /src/dist/*.deb >/dev/null
+            as_fixture --after-upgrade
+            (cd /src/dist && sha256sum -c SHA256SUMS)
+            apt-get install -y -qq weston dbus-daemon >/dev/null
+            su fixture -c "dbus-run-session -- bash /src/desktop/test/deb-wayland.sh"
             printf "\n" >> /usr/lib/agent-desk/resources/build-info.json
             as_fixture --expect-refused
             apt-get remove -y -qq agent-desk >/dev/null
@@ -82,3 +94,30 @@ jobs:
             dist/
             evidence/
           retention-days: 7
+
+  provenance:
+    needs: deb
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: agent-desk-linux-x64-deb
+      - run: cd dist && sha256sum -c SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: dist/*.deb
+          create-storage-record: false
+      - name: Verify the tested package against this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh attestation verify dist/*.deb --repo "$GITHUB_REPOSITORY" \
+            --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/desktop-linux.yml" \
+            --source-ref refs/heads/main --source-digest "$GITHUB_SHA"
