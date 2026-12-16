@@ -862,4 +862,6 @@ Source runs (`npm --prefix desktop start`) have no compile step and read the che
 
 ### Windows terminal preview for testers
 
+On a Windows x64 machine, sign in to GitHub and open the **Windows terminal preview** run for the commit you want to test. Download **Agent-Desk-Windows-x64-Preview** from the run summary, extract the ZIP and run `AgentDeskTerminalPreview.exe`. The installer is unsigned. To check your download, run `Get-FileHash .\AgentDeskTerminalPreview.exe` in PowerShell from the extracted folder and compare the hash to the run summary. Open **Agent Desk Windows Preview** from Start. Remove it through Windows Settings under **Apps → Installed apps**.
+
 This experimental build opens PowerShell. Use **Terminal preview → New PowerShell in folder** or **Ctrl+Shift+N** for another project. Choose **Cancel** when closing the window to keep working. **Stop Work and Quit** ends all sessions. If the terminal process crashes, **Open fresh shells** returns you to the same folders. Previous commands and in-memory state are lost. Managed agent launch and code review are unavailable in this preview.

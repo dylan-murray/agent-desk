@@ -1,9 +1,14 @@
-name: Windows terminal prototype
+name: Windows terminal preview
 on:
   workflow_dispatch:
   pull_request:
     paths:
       - 'desktop/windows/**'
+      - 'desktop/src/http.cjs'
+      - 'desktop/src/security.cjs'
+      - 'desktop/package*.json'
+      - 'agent_desk/static/**'
+      - 'pyproject.toml'
       - 'tests/windows-conpty/**'
       - '.github/workflows/windows-conpty.yml'
 permissions:
@@ -45,3 +50,26 @@ jobs:
           path: ${{ runner.temp }}/conpty-screens/*.png
           if-no-files-found: error
           retention-days: 7
+
+      - name: Upload tested Windows x64 installer
+        id: preview
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: Agent-Desk-Windows-x64-Preview
+          path: |
+            desktop/out/AgentDeskTerminalPreview.exe
+            desktop/out/AgentDeskTerminalPreview.exe.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+      - name: Link the installer in the run summary
+        working-directory: desktop/out
+        env:
+          ARTIFACT_URL: ${{ steps.preview.outputs.artifact-url }}
+        run: |
+          "### [Download Windows x64 terminal preview]($env:ARTIFACT_URL)" >> $env:GITHUB_STEP_SUMMARY
+          "Extract the ZIP and run AgentDeskTerminalPreview.exe. This unsigned preview supports PowerShell panes only." >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "Installer SHA-256 for commit $env:GITHUB_SHA" >> $env:GITHUB_STEP_SUMMARY
+          "" >> $env:GITHUB_STEP_SUMMARY
+          "    $(Get-Content AgentDeskTerminalPreview.exe.sha256)" >> $env:GITHUB_STEP_SUMMARY
