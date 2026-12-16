@@ -50,8 +50,8 @@ function serve(pty) {
   });
 }
 
-function startOwner() {
-  const child = fork(__filename, [], {windowsHide: true, execArgv: []});
+function startOwner(execPath = process.execPath) {
+  const child = fork(__filename, [], {execPath, windowsHide: true, execArgv: []});
   const requests = new Map();
   let serial = 0;
   let watchdog;
@@ -83,6 +83,7 @@ function startOwner() {
     });
   }
   return {
+    closed,
     async launch(options) {
       const {id, pid} = await request({op: 'launch', options});
       return {id, pid,
