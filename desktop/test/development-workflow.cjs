@@ -21,16 +21,16 @@ fs.writeFileSync(wrapper, `#!/bin/sh\n[ -e '${broken}' ] && exit 1\nexec '${pyth
 const skill = path.join(base, 'skills/fixture');fs.mkdirSync(skill, {recursive: true});
 fs.copyFileSync(path.join(root, 'tests/fixtures/desktop/tool.py'), path.join(skill, 'tool.py'));
 fs.writeFileSync(path.join(skill, 'agent-desk-ui.json'), JSON.stringify({runtime: 'python-http', entrypoint: 'tool.py', title: 'Fixture review', target: 'none', transports: ['unix-http-v1']}));
-const launched = [];
+const launched = new Map();
 function launch(name, interpreter = wrapper) {
   const env = {...process.env, AGENT_DESK_DESKTOP_TEST: '1', AGENT_DESK_PYTHON: interpreter, AGENT_DESK_PROFILE_DIR: path.join(base, name),
     AGENT_DESK_SOCKET_ROOT: path.join(base, 's'), AGENT_DESK_TOOL_ROOTS: path.join(base, 'skills')};
-  return _electron.launch({executablePath: require('../node_modules/electron'), args: [path.join(root, 'desktop')], env, timeout: 30000}).then(app => {launched.push(app);return {app, env, profile: profilePaths('', env)};});
+  return _electron.launch({executablePath: require('../node_modules/electron'), args: [path.join(root, 'desktop')], env, timeout: 30000}).then(app => {launched.set(app, app.process());return {app, env, profile: profilePaths('', env)};});
 }
 const menu = (app, label) => app.evaluate(({Menu}, label) => Menu.getApplicationMenu().items[0].submenu.items.find(item => item.label === label).click(), label);
 const exited = (app, ms) => new Promise(resolve => {
-  if (app.process().exitCode !== null || app.process().signalCode !== null) return resolve(true);
-  const timer = setTimeout(() => resolve(false), ms);app.process().once('exit', () => {clearTimeout(timer);resolve(true);});
+  if (launched.get(app).exitCode !== null || launched.get(app).signalCode !== null) return resolve(true);
+  const timer = setTimeout(() => resolve(false), ms);launched.get(app).once('exit', () => {clearTimeout(timer);resolve(true);});
 });
 const connected = page => page.waitForFunction(() => document.querySelector('#sync-status')?.textContent.includes('Connected'), null, {timeout: 30000});
 const until = async (check, message, ms = 15000) => {for (const end = Date.now() + ms; Date.now() < end; await new Promise(resolve => setTimeout(resolve, 100))) if (await check()) return;throw Error(message);};
@@ -217,10 +217,10 @@ async function failedStartupQuit() {
   await noAnnotationTool();
   await restartAndPopout();
 })().catch(error => {console.error(error);process.exitCode = 1;}).finally(async () => {
-  for (const app of launched) {
-    if (app.process().exitCode !== null || app.process().signalCode !== null) continue;
+  for (const [app, child] of launched) {
+    if (launched.get(app).exitCode !== null || launched.get(app).signalCode !== null) continue;
     try { await stubDialogs(app, 1); await menu(app, 'Quit Agent Desk'); } catch { /* window may already be closing */ }
-    if (!await exited(app, 10000)) app.process().kill('SIGKILL');
+    if (!await exited(app, 10000)) child.kill('SIGKILL');
   }
   if (process.exitCode) setTimeout(() => process.exit(1), 2000).unref();
   console.log('Fixture:', base);
