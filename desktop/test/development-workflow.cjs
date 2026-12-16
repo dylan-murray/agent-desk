@@ -128,9 +128,23 @@ async function restartAndPopout() {
   assert.ok((await page.evaluate(() => terminalRequest('/api/agents'))).agents.some(row => row.id === terminal.id && row.exit_code === null));
   await command('echo "recovered-$marker"');
   await expectOutput('recovered-café');
-  await page.evaluate(id => terminalRequest('/api/terminals/resize', {id, cols: 97, rows: 31}), terminal.id);
+  // Let the pane own the PTY dimensions, including redraws queued during reconnect.
+  const previousCols = await page.evaluate(id => paneViews.get(id).term.cols, terminal.id);
+  await app.evaluate(({BrowserWindow}) => {
+    const win = BrowserWindow.getAllWindows()[0];
+    win.setContentSize(win.getContentSize()[0] > 1000 ? 840 : 1160, 700);
+  });
+  await page.waitForFunction(({id, previousCols}) => {
+    const view = paneViews.get(id);
+    return view?.term && !view.restoring && view.term.cols !== previousCols;
+  }, {id: terminal.id, previousCols}, {timeout: 15000});
+  const expectedSize = await page.evaluate(async id => {
+    const view = paneViews.get(id);
+    await view.queue;
+    return view.term.rows + ' ' + view.term.cols;
+  }, terminal.id);
   await command('stty size');
-  await expectOutput('31 97');
+  await expectOutput(expectedSize);
   console.log('PASS: Restart Backend and post-edit crash recovery keep the terminal, document and refuse an orphaning Quit.');
 
   // Tool pop-out: its own window, its own origin, no desk authority.
