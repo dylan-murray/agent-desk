@@ -189,12 +189,13 @@ class SupervisorTests(unittest.TestCase):
         from scripts.control_mailbox import Mailbox
         from agent_desk.feedback_delivery import submit_feedback,drain_feedback,feedback_status
         script=self.root/'codex_prompt.py'
-        script.write_text("import os,tty,time\ntty.setraw(0)\ntime.sleep(.4)\nos.write(1,'\\x1b[?2004h› \\x1b[2mAsk Codex to do anything\\x1b[0m\\r\\x1b[3G'.encode())\nwhile True:\n data=os.read(0,65536)\n with open('received','ab') as f:f.write(data)\n")
+        script.write_text("import os,tty,time\ntty.setraw(0)\nwhile not os.path.exists('show-prompt'):time.sleep(.01)\nos.write(1,'\\x1b[?2004h› \\x1b[2mAsk Codex to do anything\\x1b[0m\\r\\x1b[3G'.encode())\nwhile True:\n data=os.read(0,65536)\n with open('received','ab') as f:f.write(data)\n")
         session=self.launch([sys.executable,str(script)],launch_profile='codex')
         runtime=CoordinatorRuntime(self.root/'coord.sqlite3',self.client,Mailbox(self.root/'mail.sqlite3'),lambda *args:None)
         try:
             result=submit_feedback(runtime,{'target_id':session.id,'request_id':'fixture-delivery','notes':[{'id':'pin','note':'Fix spacing'}]})
-            self.assertTrue(result.get('queued'))
+            self.assertTrue(result.get('queued'), result)
+            (self.root/'show-prompt').touch()
             def delivered():
                 drain_feedback(runtime)
                 return (self.root/'received').exists()
