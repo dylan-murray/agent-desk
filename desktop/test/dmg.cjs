@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path');
 const {execFileSync,spawnSync}=require('node:child_process');
-const image=path.resolve(process.argv[2] || path.join(__dirname,'../out/make/Agent-Desk-arm64.dmg'));
+const image=path.resolve(process.argv[2] || path.join(__dirname,`../out/make/Agent-Desk-${process.arch}.dmg`));
 const mount=fs.mkdtempSync('/private/tmp/ad-volume-');let mounted=false;
 try{
   execFileSync('/usr/bin/hdiutil',['verify',image],{stdio:'pipe'});

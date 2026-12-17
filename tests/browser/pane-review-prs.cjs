@@ -20,6 +20,8 @@ import json, os, sys
 args, here = sys.argv[1:], os.path.dirname(os.path.abspath(__file__))
 prs = json.load(open(os.path.join(here, 'prs.json')))
 if args[:2] == ['pr', 'view'] and not (len(args) > 2 and args[2].startswith('https://')) and os.path.basename(os.getcwd()).endswith('-loose'):
+    if os.path.exists(os.path.join(here, 'auth-failure')):
+        sys.exit('HTTP 401: Bad credentials (private-fixture)')
     sys.exit('no pull requests found for branch "loose"')
 if args[:2] == ['pr', 'view']:
     print(json.dumps(prs[args[2]] if len(args) > 2 and args[2].startswith('https://') else prs['branch']))
@@ -33,7 +35,7 @@ else:
 `);
 fs.chmodSync(path.join(fakeBin, 'gh'), 0o755);
 const fixtureEnv = {...Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('AGENT_DESK_'))), AGENT_DESK_DATA_DIR: state,
-  REVIEW_APP_HOME: path.join(state, 'review-notes'), GROUND_CONTROL_DATA_DIR: path.join(state, 'review-submissions'), REVIEW_APP_PR_POLL_SECONDS: '1',
+  GH_TOKEN: 'fixture-only', REVIEW_APP_HOME: path.join(state, 'review-notes'), GROUND_CONTROL_DATA_DIR: path.join(state, 'review-submissions'), REVIEW_APP_PR_POLL_SECONDS: '1',
   AGENT_DESK_PR_POLL_SECONDS: '1', REVIEW_APP_USER: 'Fixture reviewer', PATH: fakeBin + path.delimiter + process.env.PATH};
 let server, browser, port, log;
 const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
@@ -185,11 +187,35 @@ const note = message => {if (process.env.VERBOSE) console.log('  ok ' + message)
   await page.waitForFunction(id => paneViews.get(id)?.term && !paneViews.get(id).restoring, looseId);
   const loosePane = page.locator(`[data-pane-id="${looseId}"]`);
   await page.waitForFunction(id => everyAgent().find(a => a.id === id)?.pull_request?.number === 8, looseId, {timeout: 20000});
+  const failure = path.join(fakeBin, 'auth-failure');
+  fs.writeFileSync(failure, '');
+  await page.waitForFunction(id => everyAgent().find(a => a.id === id)?.pull_request_problem?.kind === 'auth', looseId);
+  assert.equal(await loosePane.locator('.pane-pr-warning').count(), 0, 'authentication guidance stays in Review');
   await loosePane.hover();await loosePane.locator('.pane-edit').click();
   await loosePane.locator('.pane-dock-tab[data-entry="@review"]').click();
   await until(async () => (await loosePane.locator('.pane-dock-frame:not([hidden])').count()) === 1, 'Review did not open for the branch without a pull request', 300);
   const looseFrame = await (await loosePane.locator('.pane-dock-frame:not([hidden])').elementHandle()).contentFrame();
   await looseFrame.waitForFunction(() => /^loose · vs /.test(document.querySelector('#meta').textContent), null, {timeout: 15000});
+  await looseFrame.locator('#gh-reason').click();
+  assert.equal(await looseFrame.locator('#prstate .pending').count(), 0);
+  const help = await looseFrame.locator('#gh-help').innerText();
+  assert.match(help, /gh auth status/);
+  assert.match(help, /GH_TOKEN/);
+  assert.doesNotMatch(help, /private-fixture|fixture-only/);
+  assert.ok(await looseFrame.locator('#gh-copy').isVisible());
+  assert.ok(await looseFrame.locator('#openpr').isHidden());
+  assert.ok(await looseFrame.locator('#prpick').isVisible(), 'other PRs remain reachable');
+  const visibility = await looseFrame.evaluate(() => ['missing', 'unavailable', 'auth'].map(kind => {
+    renderProblem({kind, title: kind, detail: kind}, false);
+    renderPr(null, null, null);
+    return !document.querySelector('#openpr').hidden;
+  }));
+  assert.deepEqual(visibility, [false, true, false], 'missing CLI and failed login block creation, offline does not');
+  fs.unlinkSync(failure);
+  await looseFrame.locator('#gh-retry').click();
+  await looseFrame.locator('#gh-warning').waitFor({state: 'hidden'});
+  assert.ok(await looseFrame.locator('#openpr').isVisible());
+  note('failed authentication is distinct from no PR and clears on recovery');
   await looseFrame.waitForSelector('#prpick', {timeout: 20000});
   assert.equal(await looseFrame.locator('#prstate .pending').textContent(), 'No pull request yet');
   await looseFrame.locator('#prpick').click();await looseFrame.waitForSelector('#pr-menu:not([hidden])');

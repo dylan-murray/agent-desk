@@ -296,6 +296,8 @@ class ReviewAppTests(unittest.TestCase):
 FAKE_GH = '''import json, os, sys
 args = sys.argv[1:]
 prs = json.load(open(os.environ['FAKE_PRS']))
+if 'error' in prs:
+    sys.exit(prs['error'])
 if args[:2] == ['pr', 'view']:
     print(json.dumps(prs[args[2]] if len(args) > 2 and not args[2].startswith('-') else prs['branch']))
 elif args[:1] == ['api']:
@@ -387,6 +389,29 @@ class PullRequestSwitchTests(unittest.TestCase):
                 return response.status, json.load(response)
         except HTTPError as error:
             return error.code, json.load(error)
+
+    def test_retry_refreshes_a_cached_pr_without_waiting_for_the_hourly_poll(self):
+        base = self.start()
+
+        def idle():
+            for _ in range(100):
+                state = json.load(urlopen(base + '/state', timeout=2))
+                if not state['pr_checking']:
+                    return state
+                time.sleep(.1)
+            self.fail('review lookup did not finish')
+
+        idle()
+        original = self.prs.read_text()
+        self.prs.write_text(json.dumps({'error': 'HTTP 401: Bad credentials private-fixture'}))
+        self.assertEqual(self.post(base, '/retry-pr', {})[0], 202)
+        failed = idle()
+        self.assertEqual(failed['pr_problem']['kind'], 'auth')
+        self.assertNotIn('private-fixture', str(failed))
+        self.assertTrue(failed['pr']['url'].endswith('/pull/7'))
+        self.prs.write_text(original)
+        self.assertEqual(self.post(base, '/retry-pr', {})[0], 202)
+        self.assertIsNone(idle()['pr_problem'])
 
     def test_another_pull_request_is_reviewed_from_its_commits_with_its_own_notes(self):
         base = self.start()

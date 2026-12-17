@@ -41,7 +41,7 @@
     // A pull request's checks failing or a new review on it, seen by the server's gh poll.
     const pullRequestItems=(demo?[]:pullRequestEvents).map(event=>({id:event.id,title:event.title,detail:event.detail,source:'Pull request · '+event.repo+' #'+event.number,
       category:event.state!=='review'?'history':'review',problem:event.state==='review'&&event.category==='attention'?(event.kind==='checks'?'Checks failing':'Changes requested'):null,state:event.state,terminal:event.terminal,created:event.created,url:event.url,pr:true}));
-    return [...live,...reports,...workflowItems,...coordinatorItems,...pullRequestItems].map(item=>item.category==='review'&&item.problem?{...item,category:'attention'}:item).map(item=>item.category==='history'&&cleared.has(historyKey(item))?{...item,cleared:true}:item).sort((a,b)=>(a.category==='attention'?0:1)-(b.category==='attention'?0:1)||b.created-a.created);
+    return [...live,...reports,...workflowItems,...coordinatorItems,...pullRequestItems].map(item=>item.category==='review'&&item.problem?{...item,category:'attention'}:item).map(item=>item.category==='history'&&cleared.has(historyKey(item))?{...item,cleared:true}:item).sort((a,b)=>(b.created||0)-(a.created||0));
   }
   function matches(item,key){if(item.cleared&&!(showCleared&&key==='history'))return false;return key==='open'?item.state==='review':key==='all'?true:item.category===key;}
   const PROBLEM=new Set(['failed','blocked','interrupted']);
@@ -157,7 +157,7 @@
     const open=all.filter(item=>item.state==='review').length;
     el('review-count').textContent=open;el('review-count').classList.toggle('hidden',!open);el('review-count').classList.toggle('has-reviews',open>0);
     el('open-inbox').setAttribute('aria-label',`Inbox, ${open} items need attention or review`);
-    const next=JSON.stringify([all,filter,selected,query,showCleared,[...picked],[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
+    const next=JSON.stringify([Math.floor(Date.now()/60000),all,filter,selected,query,showCleared,[...picked],[...replies],agents.map(agent=>[agent.id,agent.exit_code])]);if(next===signature)return;signature=next;
     const focused=document.activeElement;
     const focusKey=focused?.dataset.inboxItem||focused?.dataset.inboxFilter||focused?.dataset.inboxAction;
     const focusAttribute=focused?.dataset.inboxItem?'data-inbox-item':focused?.dataset.inboxFilter?'data-inbox-filter':focused?.dataset.inboxAction?'data-inbox-action':null;
@@ -180,7 +180,10 @@
     if(!visible.length)list.append(text('div',query?'No matching items.':filter==='open'?'You’re caught up. New findings and requests will appear here.':'No items in this view.','special-empty'));
     for(const item of visible){
       const row=document.createElement('button');row.className='inbox-row';row.dataset.inboxItem=item.id;row.setAttribute('aria-pressed',item.id===selected);
-      row.append(text('span',item.category==='attention'?'Needs you':item.category==='history'?(item.state==='done'?'Reviewed':'Dismissed'):'Ready for review','inbox-category '+item.category),text('strong',titleOf(item)),text('span',item.source,'special-meta'),
+      const top=document.createElement('span');top.className='inbox-row-top';
+      top.append(text('span',item.category==='attention'?'Needs you':item.category==='history'?(item.state==='done'?'Reviewed':'Dismissed'):'Ready for review','inbox-category '+item.category));
+      if(item.created){const when=text('time',deskSince(item.created),'inbox-when');when.dateTime=new Date(item.created*1000).toISOString();when.title=new Date(item.created*1000).toLocaleString();top.append(when);}
+      row.append(top,text('strong',titleOf(item)),text('span',item.source,'special-meta'),
         text('span',bodyOf(item).replace(/^[#=─_>-]+\s*/gm,'').replace(/\[([^\]]+)\]\([^)]*\)/g,'$1').replace(/[*`|]/g,'').slice(0,160),'inbox-excerpt'));
       row.onclick=()=>{selected=item.id;render();};
       const entry=document.createElement('div');entry.className='inbox-item';

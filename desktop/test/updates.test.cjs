@@ -20,6 +20,7 @@ function fixture({info = release, env = {}, visible = true, answer = 0, feedErro
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
 test('release builds read update.electronjs.org for this repository, platform and version', () => {
+  assert.equal(feedURL('0.4.0', {platform: 'darwin', arch: 'x64'}), 'https://update.electronjs.org/dylan-murray/agent-desk/darwin-x64/0.4.0');
   assert.equal(feedURL('0.4.0', {platform: 'darwin', arch: 'arm64'}), 'https://update.electronjs.org/dylan-murray/agent-desk/darwin-arm64/0.4.0');
   assert.equal(feedURL('0.4.0', {platform: 'darwin', arch: 'arm64', service: 'http://127.0.0.1:9/'}), 'http://127.0.0.1:9/dylan-murray/agent-desk/darwin-arm64/0.4.0');
   assert.equal(updateSource(release, {}), SERVICE);

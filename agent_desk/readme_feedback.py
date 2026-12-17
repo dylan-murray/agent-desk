@@ -193,10 +193,16 @@ def install(namespace, bridge=None):
             path = urlparse(self.path).path
             if path not in ('/desk-feedback/submit', '/desk-feedback/complete'):
                 return super().do_POST()
-            if not bridge.allowed(self, mutation=True):
-                return self._send(403, b'{"error":"Local annotator token required"}')
             try:
                 size = int(self.headers.get('Content-Length', '0'))
+            except ValueError:
+                size = 0
+            if not bridge.allowed(self, mutation=True):
+                # Read a small body first: closing on unread data can reset the client before it sees the 403.
+                if 0 < size <= 80000:
+                    self.rfile.read(size)
+                return self._send(403, b'{"error":"Local annotator token required"}')
+            try:
                 if not 0 < size <= 80000:
                     raise ValueError('Select fewer annotations per submission (80 KB maximum)')
                 payload = json.loads(self.rfile.read(size))
