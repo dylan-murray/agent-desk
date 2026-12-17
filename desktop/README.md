@@ -251,3 +251,9 @@ npm run branding
 ```
 
 Branding generation uses the existing SVG with local Chrome and macOS iconutil; generated PNG/ICNS resources ship with the app. The browser header fixture also uses local Chrome.
+
+### Windows terminal preview
+
+The Windows x64 workflow builds a separate, unsigned, per-user Inno Setup installer for CI. It bundles Electron, Node, the terminal owner and ConPTY. Run `./desktop/windows/install-test.ps1` from the root of a disposable Windows runner after the dependency steps in `.github/workflows/windows-conpty.yml`. The script installs under the runner temp directory, launches the installed executable with a fictional profile, and uninstalls it. After the installed checks and uninstall pass, the workflow saves the tested installer and SHA-256 checksum as the `Agent-Desk-Windows-x64-Preview` Actions artifact for 14 days. The installer is unsigned. No GitHub release is created.
+
+This preview supports local PowerShell panes. It does not include the Python backend, managed coding-agent launch, review tools or coordinator. Keep it out of public releases. The named pipe is scoped to the current workspace and uses a fresh token on every launch. Closing the main window asks before stopping active sessions. Losing the owner process loses shell state. Recovery offers to open fresh shells in the same folders without replaying commands.

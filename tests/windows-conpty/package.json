@@ -2,9 +2,6 @@
   "name": "agent-desk-conpty-fixture",
   "private": true,
   "scripts": {
-    "test": "node --test shell.test.cjs"
-  },
-  "dependencies": {
-    "node-pty": "1.2.0-beta.19"
+    "test": "node --test session.test.cjs shell.test.cjs"
   }
 }

@@ -1,0 +1,7 @@
+{
+  "name": "agent-desk-windows-owner",
+  "private": true,
+  "dependencies": {
+    "node-pty": "1.2.0-beta.19"
+  }
+}
