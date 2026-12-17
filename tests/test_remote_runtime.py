@@ -25,7 +25,10 @@ state=Path(os.environ['AGENT_DESK_DATA_DIR'])
 if '--json-schema' in sys.argv:
     count=state/'planner-count'
     n=int(count.read_text()) if count.exists() else 0
-    count.write_text(str(n+1))
+    # The test polls this file while the planner runs in another process.
+    pending=count.with_suffix(f'.{os.getpid()}.tmp')
+    pending.write_text(str(n+1))
+    pending.replace(count)
     actions=[{'kind':'launch','name':'Remote worker','profile':'grok','model':'','task':'Complete the fixture task','worker_id':''}] if n==0 else []
     print(json.dumps({'message':'Remote worker completed.' if n else 'Dispatching remote work.','actions':actions}))
 else:
