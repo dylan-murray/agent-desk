@@ -82,9 +82,12 @@ const validPaneRect=r=>!!r&&[r.x,r.y,r.w,r.h].every(Number.isInteger)&&r.x>=0&&r
 // The chosen layout is a preference for this browser; explicit sizes belong to the open
 // panes, so they live in session storage next to the pane list.
 let paneLayoutId=PANE_LAYOUTS[0].id,paneRects=null,paneResize=null;
-// Each desk has its own layout, as it has its own panes.
-function loadPaneLayout(){try{paneLayoutId=paneLayout(localStorage.getItem(deskScoped('agent-desk-pane-layout'))).id;}catch{paneLayoutId=PANE_LAYOUTS[0].id;}}
-const paneRectsKey=()=>'agent-desk-pane-rects-'+(demo?'demo':deskScoped('live'));
+// Each desk has its own layout, as it has its own panes; in group view each group on it does too
+// (pane-scopes.js).
+const paneScopeSuffix=scope=>scope?'-group-'+scope:'';
+const paneLayoutKey=(scope=paneScope)=>deskScoped('agent-desk-pane-layout')+paneScopeSuffix(scope);
+function loadPaneLayout(){try{paneLayoutId=paneLayout(localStorage.getItem(paneLayoutKey())).id;}catch{paneLayoutId=PANE_LAYOUTS[0].id;}}
+const paneRectsKey=(scope=paneScope)=>'agent-desk-pane-rects-'+(demo?'demo':deskScoped('live'))+paneScopeSuffix(scope);
 function loadPaneRects(){
   try{const saved=JSON.parse((window.agentDeskDesktop?localStorage:sessionStorage).getItem(paneRectsKey())||'null');
     paneRects=saved&&typeof saved==='object'&&Object.values(saved).every(validPaneRect)?saved:null;}
@@ -130,16 +133,19 @@ function paneRectsBeside(rects,id,targetId,side){
   return Object.keys(rects).every(pane=>['x','y','w','h'].every(key=>next[pane][key]===rects[pane][key]))?null:next;
 }
 function placePaneBeside(id,targetId,side){
-  const next=paneRectsBeside(resolvePaneRects(openPaneIds),id,targetId,side);if(!next)return false;
+  const next=paneRectsBeside(resolvePaneRects(shownPaneIds()),id,targetId,side);if(!next)return false;
   paneRects=next;
   applyPaneLayout({animate:true});sortPanesByLayout();syncPaneOrder();savePanes();savePaneRects();renderLayoutPicker();
   return true;
 }
 // Pane order follows reading order, so the keyboard, the DOM and screen readers agree with
-// what is on screen.
+// what is on screen. In group view only the shown group's panes are reordered, among the places
+// they already hold, so the other groups keep their order.
 function sortPanesByLayout(){
   if(!paneRects)return;
-  openPaneIds.sort((a,b)=>(paneRects[a]?.y??0)-(paneRects[b]?.y??0)||(paneRects[a]?.x??0)-(paneRects[b]?.x??0));
+  const shown=shownPaneIds(),slots=openPaneIds.flatMap((id,index)=>shown.includes(id)?[index]:[]);
+  const sorted=[...shown].sort((a,b)=>(paneRects[a]?.y??0)-(paneRects[b]?.y??0)||(paneRects[a]?.x??0)-(paneRects[b]?.x??0));
+  slots.forEach((slot,index)=>{openPaneIds[slot]=sorted[index];});
 }
 const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 // Places every pane in its grid cell. With animate, panes that move glide from where they
@@ -147,12 +153,15 @@ const reducedMotion=()=>window.matchMedia?.('(prefers-reduced-motion: reduce)').
 // The held pane is placed directly: it is tracking the pointer.
 function applyPaneLayout({animate=false,held=[]}={}){
   const workspace=$('#terminal');if(!workspace)return;
-  const rects=resolvePaneRects(openPaneIds);
-  // Only panes already placed glide; a pane that just opened appears in its cell.
-  const before=animate&&!reducedMotion()?new Map([...paneViews].filter(([,view])=>view.node.style.gridArea).map(([id,view])=>[id,view.node.getBoundingClientRect()])):null;
+  const shown=shownPaneIds(),rects=resolvePaneRects(shown);
+  // Only panes already placed glide; a pane that just opened, or whose group was just shown, appears in its cell.
+  const before=animate&&!reducedMotion()?new Map([...paneViews].filter(([,view])=>view.node.style.gridArea&&!view.node.classList.contains('pane-out-of-scope')).map(([id,view])=>[id,view.node.getBoundingClientRect()])):null;
   let bottom=0;
   for(const id of openPaneIds){
-    const view=paneViews.get(id),rect=rects[id];if(!view||!rect)continue;
+    const view=paneViews.get(id);if(!view)continue;
+    // Another group's pane is put out of sight, still open and connected (group view).
+    const out=!shown.includes(id);view.node.classList.toggle('pane-out-of-scope',out);view.edges.classList.toggle('pane-out-of-scope',out);
+    const rect=rects[id];if(out||!rect)continue;
     view.node.style.gridArea=view.edges.style.gridArea=`${rect.y+1} / ${rect.x+1} / span ${rect.h} / span ${rect.w}`;
     bottom=Math.max(bottom,rect.y+rect.h);
   }
@@ -180,7 +189,7 @@ function measurePaneRows(){
 function panesBelow(){
   const workspace=$('#terminal');if(!workspace.clientHeight)return [];
   const limit=workspace.getBoundingClientRect().bottom+1;
-  return openPaneIds.map(id=>paneViews.get(id)?.node).filter(node=>node&&node.getBoundingClientRect().bottom>limit);
+  return shownPaneIds().map(id=>paneViews.get(id)?.node).filter(node=>node&&node.getBoundingClientRect().bottom>limit);
 }
 function updatePanesBelow(){
   const pill=$('#panes-below');if(!pill)return;
@@ -196,7 +205,7 @@ function paneGridStep(){
 }
 function choosePaneLayout(id){
   paneLayoutId=paneLayout(id).id;paneRects=null;
-  try{localStorage.setItem(deskScoped('agent-desk-pane-layout'),paneLayoutId);}catch{}
+  try{localStorage.setItem(paneLayoutKey(),paneLayoutId);}catch{}
   savePaneRects();applyPaneLayout({animate:true});syncPaneOrder();savePanes();renderLayoutPicker();
 }
 
@@ -259,10 +268,10 @@ function resizePaneTo(state,w,h){
   return true;
 }
 function beginPaneResize(id,extra={}){
-  const rects=resolvePaneRects(openPaneIds);
+  const shown=shownPaneIds(),rects=resolvePaneRects(shown);
   paneRects={...rects};
   const origin=rects[id];
-  return {id,origin,w:origin.w,h:origin.h,start:openPaneIds.map(pane=>({id:pane,...rects[pane]})),...extra};
+  return {id,origin,w:origin.w,h:origin.h,start:shown.map(pane=>({id:pane,...rects[pane]})),...extra};
 }
 function finishPaneResize(state){
   const node=paneViews.get(state.id)?.node;

@@ -124,6 +124,9 @@ function selectPane(id,add=false){
   focusCoordinatorFor(id);
   if(add){if(openPaneIds.includes(id)){selectedId=id;}else if(openPaneIds.length>=PANE_LIMIT){toast(PANE_LIMIT+' panes are open. Close a pane to add another.');return;}else{openPaneIds.push(id);selectedId=id;}}
   else if(openPaneIds.includes(id))selectedId=id;
+  // In group view a session from another group opens in that group, beside its other panes,
+  // rather than taking over a pane of the group on screen.
+  else if(paneScope&&scopeOfPane(id)!==paneScope){if(openPaneIds.length>=PANE_LIMIT){toast(PANE_LIMIT+' panes are open. Close a pane to add another.');return;}openPaneIds.push(id);selectedId=id;}
   // A web page has no session row to come back from, so a session never replaces its pane.
   else if(webPages.has(selectedId)){if(openPaneIds.length>=PANE_LIMIT){toast(PANE_LIMIT+' panes are open. Close a pane to add another.');return;}openPaneIds.push(id);selectedId=id;}
   else{const index=openPaneIds.indexOf(selectedId);if(index>=0){handOverPaneRect(selectedId,id);openPaneIds[index]=id;}else openPaneIds=[id];selectedId=id;}
@@ -131,7 +134,8 @@ function selectPane(id,add=false){
   // Focusing the terminal only scrolls its hidden input into view; show the whole pane.
   paneViews.get(id)?.node.scrollIntoView({block:'nearest'});
 }
-function closePane(id){paneInitialized=true;openPaneIds=openPaneIds.filter(value=>value!==id);if(selectedId===id)selectedId=openPaneIds[0]||null;savePanes();render();}
+// Closing the selected pane selects another of its group when there is one, so group view stays put.
+function closePane(id){paneInitialized=true;const sibling=shownPaneIds().find(value=>value!==id);openPaneIds=openPaneIds.filter(value=>value!==id);if(selectedId===id)selectedId=sibling||openPaneIds[0]||null;savePanes();render();}
 // Pane order is openPaneIds; renderTerminal only appends newly created views, so a move
 // has to relocate the existing node. Moving it instead of rebuilding keeps xterm's buffer
 // and the PTY socket alive. Only out-of-place nodes are touched so a no-op render cannot
@@ -152,9 +156,9 @@ function swapPanes(id,targetId){
   return true;
 }
 function movePaneBy(id,delta){
-  const target=openPaneIds[openPaneIds.indexOf(id)+delta];
+  const shown=shownPaneIds(),target=shown[shown.indexOf(id)+delta];
   if(!target||!swapPanes(id,target))return false;
-  toast('Pane moved to '+(openPaneIds.indexOf(id)+1)+' of '+openPaneIds.length);
+  toast('Pane moved to '+(shownPaneIds().indexOf(id)+1)+' of '+shown.length);
   return true;
 }
 function clearPaneDrag(){
@@ -171,7 +175,7 @@ let paneDrag=null;
 // tested against it. elementFromPoint cannot be used here: the preview moves the hovered
 // pane out from under the cursor, which would make the target oscillate.
 function paneSlots(){
-  return openPaneIds.map(id=>{const view=paneViews.get(id);return view&&{id,node:view.node,rect:view.node.getBoundingClientRect()};}).filter(Boolean);
+  return shownPaneIds().map(id=>{const view=paneViews.get(id);return view&&{id,node:view.node,rect:view.node.getBoundingClientRect()};}).filter(Boolean);
 }
 // Slots were measured before any scrolling during the drag, so the pointer is moved into
 // that frame.
@@ -293,7 +297,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const bar=event.target.closest('.terminal-bar');
     if(!bar||bar.dataset.paneDrag==='off'||event.target.closest('.pane-actions'))return;
     const pane=bar.closest('.terminal-pane');
-    if(!pane||!openPaneIds.includes(pane.dataset.paneId)||openPaneIds.length<2)return;
+    if(!pane||!openPaneIds.includes(pane.dataset.paneId)||shownPaneIds().length<2)return;
     // Not active yet and nothing is prevented here, so an ordinary click on the header
     // still focuses the pane and still opens rename.
     paneDrag={id:pane.dataset.paneId,bar,node:pane,pointerId:event.pointerId,startX:event.clientX,startY:event.clientY,active:false,target:null,frame:0,slots:[]};
@@ -306,7 +310,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       try{paneDrag.bar.setPointerCapture(paneDrag.pointerId);}catch{}
       paneDrag.slots=paneSlots();paneDrag.scroll=$('#terminal').scrollTop;
       // Stacked panes on a narrow screen have no row to share.
-      paneDrag.cells=getComputedStyle($('#terminal')).gridTemplateColumns.split(' ').length===PANE_GRID?{...resolvePaneRects(openPaneIds)}:null;
+      paneDrag.cells=getComputedStyle($('#terminal')).gridTemplateColumns.split(' ').length===PANE_GRID?{...resolvePaneRects(shownPaneIds())}:null;
       paneDrag.node.classList.add('pane-dragging');
       document.body.classList.add('pane-dragging-active');
     }
@@ -401,7 +405,8 @@ function renderTerminal(){
   // tab just started that a list fetched before it started does not have yet.
   if(all.length||agents.length||demo||typeof agentsLoaded!=='undefined'&&agentsLoaded){openPaneIds=openPaneIds.filter(id=>webPages.has(id)||freshTerminalIds.has(id)||all.some(a=>a.id===id));if(!openPaneIds.length&&!paneInitialized&&selectedId)openPaneIds=[selectedId];paneInitialized=true;if(!demo)openSpawnedPanes(all);}
   if(!openPaneIds.includes(selectedId))selectedId=openPaneIds[0]||null;
-  const workspace=$('#terminal');workspace.dataset.count=openPaneIds.length;
+  syncPaneScope();
+  const workspace=$('#terminal');workspace.dataset.count=shownPaneIds().length;
   $('#pane-count').textContent=`${openPaneIds.length} / ${PANE_LIMIT} open`;
   // A pane of another desk or mode is put away, not closed: its web page is kept for when that desk is shown again.
   for(const [id,view] of paneViews){if(!openPaneIds.includes(id)||view.paneKey!==paneMode){if(view.paneKey===paneMode)forgetWebPage(id);view.checkpoint?.();view.disposed=true;view.subscription?.close();view.files?.dispose();view.observer?.disconnect();view.term?.dispose();view.cleanup?.();view.node.remove();view.edges.remove();paneViews.delete(id);}}
@@ -410,7 +415,7 @@ function renderTerminal(){
   for(const id of openPaneIds){const page=webPages.get(id);if(page){let view=paneViews.get(id);if(!view){view=createWebPane(page);view.paneKey=paneMode;paneViews.set(id,view);workspace.append(view.node,view.edges);}updateWebPane(view,page);continue;}const agent=all.find(a=>a.id===id);if(!agent)continue;let view=paneViews.get(id);if(!view){view=createPane(agent);view.paneKey=paneMode;paneViews.set(id,view);workspace.append(view.node,view.edges);if(agent.terminal_id)mountPTY(view,agent);}if(agent.coordinator_workspace&&!view.coordinator)window.mountCoordinatorPane?.(view,agent);updatePane(view,agent);}
   // A background refresh must not re-settle the grid under a pane that is being resized.
   if(!paneResize){applyPaneLayout({animate:true});sortPanesByLayout();savePaneRects();}
-  syncPaneOrder();highlightPanes();savePanes();renderLayoutPicker();
+  syncPaneOrder();highlightPanes();savePanes();renderLayoutPicker();renderPaneScopes();restorePaneScopeScroll();
 }
 function createPane(agent){
   const node=document.createElement('section');node.className='terminal terminal-pane';node.dataset.paneId=agent.id;node.style.setProperty('--agent-color',agentColor(agent.id));node.setAttribute('aria-label',agent.name+' terminal');
