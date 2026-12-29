@@ -398,6 +398,34 @@ body.pane-dragging-active .pane-edges{visibility:hidden}
 .layout-note{max-width:376px;text-wrap:pretty;margin:8px 4px 1px;padding-top:8px;border-top:1px solid #ffffff0d;color:var(--ink-muted);font-size:10.5px;line-height:1.5}
 @media(prefers-reduced-motion:reduce){.pane-resize::after{transition:none}}
 /* ---- END pane layouts ---- */
+/* ---- Group view (pane-scopes.js) ---- */
+.workspace-toolbar #group-view-toggle{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;margin-left:-8px;padding:0 8px;background:transparent;border-color:transparent;box-shadow:none;color:var(--ink-2);fill:none;stroke:currentColor;stroke-width:1.4;stroke-linejoin:round}
+.workspace-toolbar #group-view-toggle .btn-icon{width:14px;height:14px}
+.workspace-toolbar #group-view-toggle:hover{background:#ffffff0f;color:var(--ink-1)}
+.workspace-toolbar #group-view-toggle[aria-pressed=true]{background:#96b8ec14;border-color:#96b8ec40;color:#cfe0fb}
+.workspace-toolbar #group-view-toggle[aria-pressed=true] .btn-icon{opacity:1;fill:#96b8ec26;stroke:#96b8ec}
+.workspace-toolbar.group-view .pane-hint{display:none}
+.pane-scopes{position:relative;display:flex;align-items:center;gap:2px;min-width:0;margin-left:-8px;padding:2px;border:1px solid var(--border);border-radius:9px;background:#0f0f11;overflow-x:auto;scrollbar-width:none}
+.pane-scopes[hidden]{display:none}
+.pane-scopes::-webkit-scrollbar{display:none}
+.pane-scope{display:inline-flex;align-items:center;gap:6px;flex-shrink:0;max-width:180px;height:24px;padding:0 9px;border:0;border-radius:7px;background:transparent;color:#9ea3ad;font:inherit;font-size:11px;cursor:pointer}
+.pane-scope:hover{color:var(--ink-1)}
+.pane-scope[aria-selected=true]{background:#ffffff12;box-shadow:inset 0 0 0 1px var(--border-strong),0 1px 2px #0008;color:var(--ink-1)}
+.pane-scope:focus-visible{outline:1px solid #96b8ec;outline-offset:-1px}
+.pane-scope-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pane-scope-count{color:var(--ink-muted);font-variant-numeric:tabular-nums}
+.pane-scope-attention{display:grid;place-items:center;width:16px;height:16px;margin-right:-4px;border:1px solid #f0b84f85;border-radius:5px;background:#f0b84f2e;color:#ffc964;animation:session-needs-you 1.9s ease-in-out infinite}
+.pane-scope-attention>svg{display:block;width:11px;height:11px}
+.terminal-workspace>.pane-out-of-scope{display:none!important}
+@media(prefers-reduced-motion:reduce){.pane-scope-attention{animation:none}}
+#pane-count{white-space:nowrap}
+.pane-scopes.overflowing{mask-image:linear-gradient(to right,#000 calc(100% - 22px),transparent)}
+/* The tabs already count each group's panes, so a tight toolbar gives them the room. */
+@media(max-width:1280px){.workspace-toolbar.group-view #pane-count{display:none}.workspace-toolbar #group-view-toggle{gap:0;padding:0 7px;font-size:0}}
+@media(min-width:761px) and (max-width:1050px){.workspace-toolbar.group-view .toolbar-well :is(#agent-map-toggle,#new-controller){gap:0;padding:0 9px;font-size:0}}
+@media(max-width:760px){.workspace-toolbar #group-view-toggle,.pane-scopes{margin-left:0}}
+/* ---- END group view ---- */
+
 
 /* Sidebar folders (session-groups.js). A folder is a quiet tinted frame around its members with
    a compact header; collapsed, the header carries a peek of the members and any "needs you",

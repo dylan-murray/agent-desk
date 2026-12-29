@@ -54,8 +54,9 @@ const spawn=(parent,name,argv=['/bin/sh'])=>JSON.parse(execFileSync(python,[cont
   const open=await panes(page);
   check('every live worker opens as a pane beside the agent and the web page',()=>assert.deepEqual(new Set(open),new Set([parent,open.find(id=>id.startsWith('web-')),...children])));
   check('...and a worker that already finished does not',()=>assert.equal(open.includes(finished),false));
-  const count=await page.textContent('#pane-count');
-  check('the toolbar counts all eight panes',()=>assert.equal(count,'8 / 16 open'));
+  // The limit is a server setting (Settings › Desks), so it is read rather than assumed.
+  const count=await page.textContent('#pane-count'),limit=await page.evaluate(()=>PANE_LIMIT);
+  check('the toolbar counts all eight panes',()=>assert.equal(count,`8 / ${limit} open`));
   const selected=await page.evaluate(()=>selectedId);
   check('opening them does not take focus from the pane in use',()=>assert.notEqual(children.includes(selected),true));
 

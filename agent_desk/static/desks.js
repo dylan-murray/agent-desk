@@ -285,9 +285,12 @@ async function openShutdownDesk(save=false){
 }
 // This tab's panes for the desk, which the server keeps with a saved desk.
 // Panes left out are dropped, and so are the sizes, which would leave their space empty.
+// In group view the sizes belong to one group, so the desk is saved with the layout of the
+// whole-desk view and its panes tile afresh.
 function deskLayout(drop=new Set()){
-  const ids=openPaneIds.filter(id=>!drop.has(id)),rects=paneRects&&ids.length===openPaneIds.length?resolvePaneRects(ids):{};
-  return {layout:paneLayoutId,panes:ids.map(id=>({id,...(rects[id]?{rect:rects[id]}:{})})),pages:openPaneIds.filter(id=>webPages.has(id)).map(id=>{const {url,name}=webPages.get(id);return {id,url,name:name||''};})};
+  const ids=openPaneIds.filter(id=>!drop.has(id)),rects=!paneScope&&paneRects&&ids.length===openPaneIds.length?resolvePaneRects(ids):{};
+  let layout=paneLayoutId;if(paneScope)try{layout=paneLayout(localStorage.getItem(paneLayoutKey(null))).id;}catch{}
+  return {layout,panes:ids.map(id=>({id,...(rects[id]?{rect:rects[id]}:{})})),pages:openPaneIds.filter(id=>webPages.has(id)).map(id=>{const {url,name}=webPages.get(id);return {id,url,name:name||''};})};
 }
 async function shutdownDesk(){
   const dialog=$('#shutdown-desk-dialog'),confirm=dialog.querySelector('#confirm-shutdown-desk'),{desk,plan,save}=shutdownState;
@@ -341,7 +344,9 @@ async function reopened(desk,result,how='reopened'){
   for(const started of Object.values(moved))freshTerminalIds.add(started);
   const kept=layout.panes.filter(p=>moved[p.id]||webPages.has(p.id)).slice(0,PANE_LIMIT),paneId=p=>moved[p.id]||p.id;
   demo=false;paneMode=paneStoreKey();paneInitialized=true;openPaneIds=kept.map(paneId);selectedId=openPaneIds[0]||null;
-  paneLayoutId=paneLayout(layout.layout).id;try{localStorage.setItem(deskScoped('agent-desk-pane-layout'),paneLayoutId);}catch{}
+  // The saved layout and sizes are the whole desk's; group view picks its group again on render.
+  paneScope=null;
+  paneLayoutId=paneLayout(layout.layout).id;try{localStorage.setItem(paneLayoutKey(),paneLayoutId);}catch{}
   paneRects=kept.some(p=>p.rect)?Object.fromEntries(kept.filter(p=>p.rect).map(p=>[paneId(p),p.rect])):null;
   savePaneRects();savePanes();switchPage('agents');await refresh();render();
   const failed=result.results.filter(r=>r.error),resumed=result.results.filter(r=>r.resumed).length,fresh=result.results.length-failed.length-resumed;
